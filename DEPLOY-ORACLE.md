@@ -35,14 +35,16 @@ sudo usermod -aG docker ubuntu   ثم ادخل جلسة جديدة: exit ثم ss
 git clone https://github.com/Muhammed2020Amin/shiboub-tiwg.git
 cd shiboub-tiwg
 
-# 3) البيئة — أضف IP العام للخادم (الخطوة الحاسمة)
+# 3) البيئة — أضف IP العام للخادم + مصادقة الإدارة (خطوتان حاسمتان)
 IP=$(curl -s ifconfig.me); echo "الخادم: http://$IP:8080"
+ADMIN_PASS=$(openssl rand -hex 12); echo "سر المحرر (احفظه في مدير كلمات السر): admin:$ADMIN_PASS"
 cat > .env <<EOF
 HOST_PORT=8080
 STUDIO_ALLOWED_HOSTS=$IP
 STUDIO_DATA_MODE=live
 SALLA_STORE_ID=1510890315
 STUDIO_VERBOSE=0
+STUDIO_ADMIN_BASIC=admin:$ADMIN_PASS
 EOF
 
 # 4) البناء والتشغيل
@@ -50,11 +52,16 @@ docker compose up -d --build
 docker compose ps          # → healthy بعد30–90 ثانية (إقلاع بارد)
 
 # 5) الفحص
-curl -sI "http://$IP:8080/ar"                 # 200
-curl -s  "http://$IP:8080/api-studio/status"  # {"ok":true,...}
+curl -sI "http://$IP:8080/ar"                          # 200 — الزائر بلا سر
+curl -s -o /dev/null -w '%{http_code}\n' \
+  "http://$IP:8080/api-studio/status"                  # 401 — الإدارة بلا سر محجوبة
+curl -s -u "admin:$ADMIN_PASS" \
+  "http://$IP:8080/api-studio/status"                  # {"ok":true,...} — بسر صحيح
 ```
 
-افتح المتصفح: `http://<IP>:8080/editor` للتحرير · `http://<IP>:8080/ar` للمعاينة.
+افتح المتصفح: `http://<IP>:8080/editor` للتحرير (يطلب اسم المستخدم/كلمة السر مرة واحدة: `admin` وسرّك) · `http://<IP>:8080/ar` للمعاينة (لا سر أبداً).
+
+> **لماذا `STUDIO_ADMIN_BASIC`:** الحارس المضيف/الأصل يوقف CSRF وDNS-rebinding، لكنه **لا يوقف طلباً مباشراً بمضيف صحيح** — بدون المصادقة كان `/api-studio/sim` يسلّم رموز OTP والجلسات لكل من يصل للمنفذ. القيود الأربع (المحرر + `/api-editor/*` + `/api-studio/*`) خلف الـ Basic، وصفحات الزوار مفتوحة. `curl` القديم بلا `-u` سيُعيد401 — توقّعه.
 
 > **لماذا `STUDIO_ALLOWED_HOSTS=$IP`:** المضيف العام (الـIP) يجب أن يمر في قائمتي Vite والحارس — بدونه ترد الصفحات403 والحفظ403 (نفس أصل عطل Render — الإصلاح المدمج يغطي `*.onrender.com` فقط، وكل مستضيف جديد يُعرف عبر هذا المتغيّر).
 
@@ -106,8 +113,10 @@ sudo systemctl reload caddy
 # على جهازك (مع تشغيل الاستوديو):
 cloudflared tunnel --url http://localhost:5180
 # → يعطيك رابطاً مثل https://xxxx.trycloudflare.com
-# ثم شغّل الاستوديو بـ:
-STUDIO_ALLOWED_HOSTS=xxxx.trycloudflare.com node engine/studio.mjs
+# ثم شغّل الاستوديو بـ (الرابط النفق = عام ⇒ المصادقة إلزامية):
+STUDIO_ALLOWED_HOSTS=xxxx.trycloudflare.com \
+STUDIO_ADMIN_BASIC=admin:$(openssl rand -hex 12) node engine/studio.mjs
+# ⚠️ اطبع السر واحفظه — ستحتاجه عند أول فتح لـ /editor
 ```
 - مجاناً وفوري — لكنه يعمل **مادام جهازك مفتوحاً** (ليس استضافة دائمة).
 

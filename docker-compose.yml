@@ -22,6 +22,9 @@ services:
       SALLA_STORE_ID: "${SALLA_STORE_ID:-1510890315}"
       NODE_OPTIONS: "--max-old-space-size=1536"
       STUDIO_VERBOSE: "${STUDIO_VERBOSE:-0}"
+      # مصادقة الإدارة الاختيارية لكنها إلزامية عملياً للنشر العام:
+      #   STUDIO_ADMIN_BASIC=admin:كلمة_سري   ← فارغة = معطّلة (تطوير محلي فقط)
+      STUDIO_ADMIN_BASIC: "${STUDIO_ADMIN_BASIC:-}"
     volumes:
       # الأسرار (0600) وبيانات الاشتغال (fixtures/theme-state/uploads/backups) خارج الصورة.
       - studio-secrets:/app/engine/.secrets
@@ -33,7 +36,7 @@ services:
         - CMD
         - node
         - -e
-        - "fetch('http://127.0.0.1:5180/api-studio/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        - "const h=process.env.STUDIO_ADMIN_BASIC?{authorization:'Basic '+Buffer.from(process.env.STUDIO_ADMIN_BASIC).toString('base64')}:undefined;fetch('http://127.0.0.1:5180/api-studio/status',{headers:h}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
       interval: 30s
       timeout: 5s
       retries: 3

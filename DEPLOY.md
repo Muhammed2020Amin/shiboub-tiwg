@@ -47,13 +47,17 @@ docker compose logs -f studio
 | `SALLA_STORE_ID` | `1510890315` | معرّف المتجر. |
 | `NODE_OPTIONS` | `--max-old-space-size=1536` | سقف كومة الـ JS (ضمن 2GB الحاوية). |
 | `STUDIO_VERBOSE` | `0` | `1` = تفاصيل أخطاء المحرك الكاملة (لا تُغرق السجل عادةً). |
+| **`STUDIO_ADMIN_BASIC`** | *(فارغة)* | **مصادقة الإدارة** لسطح المحرر وواجهاته: `user:password`. فارغة = معطّلة (تطوير محلي). على أي استضافة عامة: **اضبطها إلزامياً** — بدونها `GET /editor` و`/api-editor/*` و`/api-studio/*` مفتوحة لكل من يصل للخادم (الحارس وحده يوقف CSRF/DNS-rebinding لا الطلب المباشر). المتصفح يطلب الدخول مرة واحدة ثم يُرفق الاعتماد تلقائياً في كل الطلبات بعدها (لكل من الصفحة و`EventSource`). صفحات الزوار `/ar` و`/en` و`/store/v1/*` تبقى مفتوحة دائماً. |
 | `HOST` / `PORT` | `0.0.0.0` / `5180` | تُضبط داخل الصورة؛ لا تحتاج تغييراً عادةً. |
 
 ---
 
 ## 4) المضيف والأصل (cross-origin) — القواعد المُختبَرة
 
-المحرك يفرض **طبقتين** على كل طلب معدِّل (POST/PUT/DELETE) — والقراءات (GET) بلا فحص (ملاحظة أمنية في §9):
+المحرك يفرض **ثلاث طبقات** (مُختبَرة حيّاً — راجع جدول الفحص أدناه):
+
+- **القراءات (GET/HEAD)** تُقيَّد بالمضيف أيضاً (SEC-1 — أُغلق2026-11-27): `/editor` و`/api-editor/*` و`/api-studio/*` و`/__studio/*` ترد403 لأي مضيف غير معرّف — الصفحة والأصول والبيانات كلها.
+- **الطلبات المعدِّلة** (POST/PUT/DELETE) طبقتان إضافيتان:
 
 1. **المضيف**: `Host` (وإن وُجد `X-Forwarded-Host`) يجب أن يمر `hostAllowed` — loopback · شبكة خاصة · `*.e2b.app|test|local|localhost` · أو ما في `STUDIO_ALLOWED_HOSTS`.
 2. **الأصل**: إن أُرسل `Origin` يجب أن **يطابق** المضيف (`Host` أو `X-Forwarded-Host` إن وُجد) حرفاً بحرف — يمنع CSRF. `Origin: null` مرفوض. `Sec-Fetch-Site: cross-site` مرفوض. غياب `Origin` مسموح (أوامر سطر/سيرفر).
@@ -69,7 +73,7 @@ docker compose logs -f studio
 | 4 | عبر وسيط: `Host: 127.0.0.1` + `X-Forwarded-Host: عام` + `Origin: https://عام` | ✅ 200 (طوبولوجيا الـ proxy مدعومة) |
 | 5 | `POST` + `Host: evil.example.com` | ✅ 403 (DNS-rebinding محجوب) |
 | 6 | `GET /ar` + مضيف خبيث | ✅ 403 من Vite |
-| 7 | `GET /api-editor/state` بمضيف عام | ⚠️ 200 — **القراءات مفتوحة** (§9) |
+| 7 | `GET /api-editor/state` + `GET /editor` بمضيف خبيث | ✅ **403** (SEC-1 أُغلق — كانا مفتوحين) |
 | 8 | HTML خلف `X-Forwarded-Proto: https` | ✅ 9 روابط `https://` وصفر `http://` (لا محتوى مختلط) |
 | 9 | `publicOrigin` بترويسات الوسيط | ✅ `https://shop.example.com` |
 
@@ -115,7 +119,7 @@ server {
 - **`X-Forwarded-Proto: https` إلزامي** ليعمل: بناء الروابط `https://` · إضافة `Secure` لكوكيز الجلسة (`studio_sim`/`token` تقرأ `x-forwarded-proto`) · عدم ظهور محتوى مختلط.
 - إن أعاد الوسيط `Host` إلى عنوان داخلي (بعض اللوحات) فلا بأس: الصلاحية تُفحص على `X-Forwarded-Host` أيضاً — لكن **لا تنسَ إدراجه في `STUDIO_ALLOWED_HOSTS`**.
 - لا تضع أمام الحاوية `proxy_cache` لمسارات HTML/SSE.
-- (اختياري) لحماية **نقاط القراءة** غير المحمية — §9 — أضف على مستوى nginx: `allow`/`deny` أو basic-auth لـ `/api-studio/` و`/api-editor/` من الخارج.
+- القراءات كانت مكشوفة (§9) — **أُغلق بـ SEC-1**: كل `GET` للإدارة يرد403 بمضيف غير معرّف. لطبقة إضافية على مستوى nginx (خيارية): `auth_basic` لـ `/editor` و`/api-editor/` — أو الأفضل: اضبط `STUDIO_ADMIN_BASIC` (§3) فيترك المحرك الأمر كله بنفسه.
 
 ---
 
@@ -160,7 +164,7 @@ docker compose exec studio rm -f /app/engine/.secrets/simulation.json && docker 
 
 ## 9) ملاحظات صريحة بعد الرفع
 
-1. **نقاط القراءة مفتوحة بلا فحص مضيف/أصل** (`GET /api-studio/sim|status` · `/api-editor/state|export|events`): موثّقة كـ SEC-1 ومؤجّلة عمداً في هذه الجولة. على استضافة مكشوفة: احمِها على مستوى البروكسي (§5) أو عبر جدار ناري — فالكتابة وحدها محميّة محلياً.
+1. **نقاط القراءة (SEC-1) — أُغلقت2026-11-27**: كل `GET /api-studio/sim|status` · `/api-editor/state|export|events` · صفحة `/editor` تفحص المضيف الآن وتُعيد403 لغير المعرّف. **لكن** الحارس وحده لا يوقف طلباً مباشراً بمضيف صحيح (زر CSRF/DNS-rebinding فقط) — لذا على استضافة عامة **اضبط `STUDIO_ADMIN_BASIC`** (§3): بدونها يبقى السطح مقروءاً لمن يصل للمنفذ. اختبار: `curl -i http://نطاقك/api-studio/status` → يجب أن يُعيد401 بعد ضبط المتغيّر.
 2. **نافذة الدخول الحقيقية** (accounts.salla.com): سلة لا تثق إلا بـ`localhost` أو نطاقات سلة أو **نطاق متجرك المسجّل** — على نطاقك الحقيقي المسجّل تعمل مباشرة؛ على نطاق غير مسجّل تبقى «جارٍ التحميل» (قرار سلة، لا يُتجاوز من الوسيط). للمحاكاة المحلية استخدم `/editor` على localhost مع `STUDIO_DATA_MODE=mock`.
 3. **الإقلاع البارد**: أول طلب HTML يبني وحدات Vite (~30–90 ث) — healthcheck يمنح 90 ثانية قبل `unhealthy`.
 4. **السجلات**: `docker compose logs -f studio` — أخطاء `TestimonialsPage window` وتحذيرات Twilight E2 معروفة من المحرك الرسمي (لا تُعالَج هنا).
@@ -173,28 +177,37 @@ docker compose exec studio rm -f /app/engine/.secrets/simulation.json && docker 
 ```bash
 HOST=shop.example.com   # نطاقك
 PORT=5180
+ADMIN='-u admin:yourpass'   # نفس STUDIO_ADMIN_BASIC — احذف هذا السطر إن كانت المصادقة معطّلة
 
 # 1) الحاوية صحية
 docker compose ps                                   # → healthy
 
-# 2) الصفحة العامة
+# 2) الصفحة العامة (زائر — بلا سر دائماً)
 curl -sI -H "Host: $HOST" http://127.0.0.1:$PORT/ar        # 200
 
-# 3) حالة الاستوديو
-curl -s  -H "Host: localhost" http://127.0.0.1:$PORT/api-studio/status | head -c 200
+# 3) سطح الإدارة محجوب بدون سر (مع STUDIO_ADMIN_BASIC)
+curl -s -o /dev/null -w '%{http_code}\n' \
+  -H "Host: localhost" http://127.0.0.1:$PORT/api-studio/status   # → 401
+# 3b) وبسر صحيح:
+curl -s $ADMIN -H "Host: localhost" \
+  http://127.0.0.1:$PORT/api-studio/status | head -c 200          # → JSON
 
-# 4) المضيف الخبيث مرفوض (كتابة)
-curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+# 4) المضيف الخبيث مرفوض (كتابة — وحتى بسر صحيح)
+curl -s -o /dev/null -w '%{http_code}\n' -X POST $ADMIN \
   -H "Host: evil.example.com" -H "Origin: http://evil.example.com" \
   -H 'Content-Type: application/json' -d '{"mode":"live"}' \
   http://127.0.0.1:$PORT/api-studio/mode            # → 403
 
 # 5) نطاقك مسموح (كتابة بمصدر مطابق)
-curl -s -X POST -H "Host: $HOST" -H "Origin: https://$HOST" \
+curl -s -X POST $ADMIN -H "Host: $HOST" -H "Origin: https://$HOST" \
   -H 'Content-Type: application/json' -d '{"mode":"live"}' \
   http://127.0.0.1:$PORT/api-studio/mode            # → 200 {"ok":true,...}
 
-# 6) الروابط https خلف الوسيط (أضف الترويسات كما يرسلها ناجكس)
+# 6) قراءة بمضيف خبيث مرفوضة (SEC-1)
+curl -s -o /dev/null -w '%{http_code}\n' $ADMIN \
+  -H "Host: evil.example.com" http://127.0.0.1:$PORT/editor       # → 403
+
+# 7) الروابط https خلف الوسيط (أضف الترويسات كما يرسلها ناجكس)
 curl -s -H "Host: $HOST" -H "X-Forwarded-Proto: https" \
   -H "X-Forwarded-Host: $HOST" http://127.0.0.1:$PORT/ar \
   | grep -o 'https://'"$HOST" | head -1             # → يطبع الرابط https

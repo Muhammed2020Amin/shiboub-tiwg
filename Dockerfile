@@ -44,7 +44,8 @@ ENV HOST=0.0.0.0 \
 EXPOSE 5180
 
 # الإقلاع البارد يبني ~700 وحدة Vite — منح 90 ثانية قبل اعتبار الحاوية مريضة.
+# مع STUDIO_ADMIN_BASIC يُرفق طلب الفحص بيانات الدخول (وإلا401 = غير صحيحة).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||5180)+'/api-studio/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  CMD ["node", "-e", "const h=process.env.STUDIO_ADMIN_BASIC?{authorization:'Basic '+Buffer.from(process.env.STUDIO_ADMIN_BASIC).toString('base64')}:undefined;fetch('http://127.0.0.1:'+(process.env.PORT||5180)+'/api-studio/status',{headers:h}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 
 CMD ["node", "studio.mjs"]

@@ -7,7 +7,7 @@ import { allFixtures, reloadFixtures } from './store-api/fixtures.mjs';
 import { upstreamHealth } from './store-api/upstream.mjs';
 import { simSummary, resetSimulation } from './store-api/simulation.mjs';
 import { diagnose, startSync, syncStatus, restore, listBackups } from './live-sync.mjs';
-import { assertMutationAllowed, readJsonBody, broadcast } from './editor-api.mjs';
+import { assertMutationAllowed, hostAllowed, readJsonBody, broadcast } from './editor-api.mjs';
 
 const json = (res, status, body) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -88,6 +88,11 @@ function engineVersion() {
 export const isStudioApiRequest = (p) => p.startsWith('/api-studio/');
 
 export async function handleStudioApi(req, res, url) {
+  // SEC-1: قراءات الاستوديو (state/sim/status/…) مقيّدة بالمضيف — وسطح الإدارة
+  // كله خلف مصادقة STUDIO_ADMIN_BASIC حين مفعّلة (admin-auth.mjs).
+  if ((req.method === 'GET' || req.method === 'HEAD') && !hostAllowed(req.headers.host)) {
+    return json(res, 403, { error: 'Host not allowed' });
+  }
   try {
     return await route(req, res, url);
   } catch (err) {

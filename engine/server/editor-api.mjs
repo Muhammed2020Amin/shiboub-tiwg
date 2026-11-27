@@ -105,7 +105,7 @@ const EXTRA_HOSTS = String(process.env.STUDIO_ALLOWED_HOSTS || '')
   .split(',')
   .map((h) => h.trim().toLowerCase())
   .filter(Boolean);
-function hostAllowed(hostHeader) {
+export function hostAllowed(hostHeader) {
   const host = String(hostHeader || '').toLowerCase().replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
   if (!host) return false;
   if (EXTRA_HOSTS.some((h) => host === h || host.endsWith(`.${h.replace(/^\./, '')}`))) return true;
@@ -162,7 +162,17 @@ setInterval(() => {
   for (const res of sseClients) res.write(': ping\n\n');
 }, 25000).unref();
 
-function openEvents(req, res) {
+export const MAX_SSE_CLIENTS = 32; // SEC-4: سقف عملاء البث — يمنع استنزاف الذاكرة والأقفال
+export function openEvents(req, res) {
+  if (sseClients.size >= MAX_SSE_CLIENTS) {
+    res.writeHead(429, {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      'retry-after': '30',
+    });
+    res.end(JSON.stringify({ error: 'Too many SSE clients', limit: MAX_SSE_CLIENTS }));
+    return;
+  }
   res.writeHead(200, {
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-store',
@@ -188,11 +198,50 @@ const SETTINGS_INCLUDE = ['currencies', 'external_services', 'languages', 'payme
   .map((x) => `include%5B%5D=${x}`)
   .join('&');
 
+/**
+ * SEC-5: فحص SVG آمن — نفكّ الكيانات أولاً ثم نفحص، فالقائمة السوداء القديمة
+ * كانت ترى `&#106;avascript:` نصاً غير خبيث ويمرّ (رُصد اختبارياً).
+ * الرفض صارم fail-closed: كيانات/DOCTYPE (XXE) أو سكربت أو معالجات أحداث أو
+ * روابط خارجية/data: ⇒ رفض. أسماء السمات في XML لا تقبل كيانات، ففحص `on*` بعد الفك كافٍ.
+ */
+const svgFromCodePoint = (n) => {
+  if (!Number.isFinite(n) || n < 0 || n > 0x10ffff) return '';
+  try {
+    return String.fromCodePoint(n);
+  } catch {
+    return '';
+  }
+};
+export function svgIsSafe(text) {
+  const decoded = String(text)
+    .replace(/&#x([0-9a-f]+);?/gi, (_, h) => svgFromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);?/g, (_, d) => svgFromCodePoint(parseInt(d, 10)))
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    // &amp; أخيراً عمداً: `&amp;#106;` يبقى نصاً عند المتصفح (فك واحد) — ونحن نحاكيه.
+    .replace(/&amp;/gi, '&');
+  const hay = decoded.toLowerCase();
+  if (/<!entity|<!doctype/.test(hay)) return false; // XXE وتوسيع الكيانات من أساسه
+  if (/<script|<foreignobject|<handler/.test(hay)) return false;
+  if (/javascript:|vbscript:|data:text\/html/.test(hay)) return false;
+  if (/\son[a-z]+\s*=/.test(hay)) return false; // onload=… إلخ
+  if (/\s(?:xlink:)?href\s*=\s*["']?\s*(?:https?:|\/\/|data:)/.test(hay)) return false; // روابط خارجية/بيانات
+  return true;
+}
+
 // ── الواجهة ──
 export async function handleEditorApi(req, res, url) {
   const p = url.pathname.slice('/api-editor'.length);
   try {
-    if (req.method !== 'GET' && req.method !== 'HEAD') assertMutationAllowed(req);
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      assertMutationAllowed(req);
+    } else if (!hostAllowed(req.headers.host)) {
+      // SEC-1: القراءات تُقيَّد بالمضيف (ضد DNS-rebinding) — وسطح الإدارة كله
+      // يبقى خلف مصادقة STUDIO_ADMIN_BASIC حين تكون مفعّلة (admin-auth.mjs).
+      return sendJson(res, 403, { error: 'Host not allowed' });
+    }
 
     if (p === '/events' && req.method === 'GET') return openEvents(req, res);
 
@@ -262,8 +311,8 @@ export async function handleEditorApi(req, res, url) {
       if (!IMAGE_TYPES[ext]) return sendJson(res, 415, { error: `Unsupported image type ${ext}` });
       const data = await readBody(req, MAX_UPLOAD);
       if (!data.length) return sendJson(res, 400, { error: 'Empty upload' });
-      if (ext === '.svg' && /<script|on\w+\s*=|javascript:/i.test(data.toString('utf8'))) {
-        // R8 (SVG XSS في Twig): نرفض SVG الحاوي سكربتات.
+      if (ext === '.svg' && !svgIsSafe(data.toString('utf8'))) {
+        // SEC-5: فحص بعد فك الكيانات (رُصد: `&#106;avascript:` كان يمرّ) — أي شك ⇒ رفض.
         return sendJson(res, 415, { error: 'SVG with scripts is not allowed' });
       }
       await fs.promises.mkdir(UPLOADS_DIR, { recursive: true });
@@ -336,6 +385,12 @@ export async function handleEditorApi(req, res, url) {
 /** ‎/editor‎ و ‎/__studio/uploads/*‎ — يعيد true إن خدم الطلب. غير متزامن: القراءة
  *  عبر fs.promises حتى لا يُحجز event loop بملفات ثابتة على مسار الطلب. */
 export async function serveEditorStatic(req, res, url) {
+  // SEC-1: صفحة المحرر وأصولها تُقرأ بالمضيف أيضاً — بدون هذا الحارس كان
+  // HTML المحرر (وأصول JS الخاصة به) يصل لأي نطاق خبيث عبر Host مزوَّر.
+  if ((req.method === 'GET' || req.method === 'HEAD') && !hostAllowed(req.headers.host)) {
+    sendJson(res, 403, { error: 'Host not allowed' });
+    return true;
+  }
   if (url.pathname.startsWith('/__studio/uploads/')) {
     const file = path.join(UPLOADS_DIR, path.basename(url.pathname));
     const type = IMAGE_TYPES[path.extname(file).toLowerCase()];
