@@ -23,7 +23,6 @@ import { fileURLToPath } from 'node:url';
 import { handleStudioApi, isStudioApiRequest } from './server/studio-api.mjs';
 import { installHtmlRewrite } from './server/html-rewrite.mjs';
 import { installCompression } from './server/compression.mjs';
-import { enforceAdminAuth, isAdminPath } from './server/admin-auth.mjs';
 import { registerOverlay } from './server/store-api/overlays.mjs';
 import { themeSettingsOverlay, homeLayoutOverlay, hookBlocksOverlay, menusOverlay } from './server/store-api/theme-overlay.mjs';
 import { installDraftFetch, refreshSchema } from './server/theme-state.mjs';
@@ -107,9 +106,6 @@ const server = http.createServer(async (req, res) => {
     // ضغط كل المسارات النصية (HTML/JSON/JS) حسب Accept-Encoding — يُثبَّت قبل
     // installHtmlRewrite (الذي يأتي لاحقًا لمسار الصفحة) فيكون الضغط طبقة داخلية.
     installCompression(res);
-    // مصادقة الإدارة (STUDIO_ADMIN_BASIC): تغطي المحرر وواجهات الاستوديو فقط —
-    // صفحات الموقع وStore API تبقى مفتوحة لزوار المتجر.
-    if (isAdminPath(url.pathname) && enforceAdminAuth(req, res)) return;
     if (isStoreApiRequest(url.pathname)) return await handleStoreApi(req, res, url);
     if (isStudioApiRequest(url.pathname)) return await handleStudioApi(req, res, url);
     if (isEditorApiRequest(url.pathname)) return await handleEditorApi(req, res, url);

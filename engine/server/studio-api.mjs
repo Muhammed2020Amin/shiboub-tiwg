@@ -88,8 +88,7 @@ function engineVersion() {
 export const isStudioApiRequest = (p) => p.startsWith('/api-studio/');
 
 export async function handleStudioApi(req, res, url) {
-  // SEC-1: قراءات الاستوديو (state/sim/status/…) مقيّدة بالمضيف — وسطح الإدارة
-  // كله خلف مصادقة STUDIO_ADMIN_BASIC حين مفعّلة (admin-auth.mjs).
+  // SEC-1: قراءات الاستوديو (state/sim/status/…) مقيّدة بالمضيف؛ هذا ليس تسجيل دخول.
   if ((req.method === 'GET' || req.method === 'HEAD') && !hostAllowed(req.headers.host)) {
     return json(res, 403, { error: 'Host not allowed' });
   }

@@ -1,5 +1,4 @@
 // طبقة الأمان الجديدة للنشر العام (2026-11-27):
-//  1) مصادقة الإدارة STUDIO_ADMIN_BASIC — تغطي /editor و/api-editor/* و/api-studio/*.
 //  2) SEC-1: حارس قراءات بالمضيف على واجهاتي الاستوديو والمحرر.
 //  3) SEC-4: سقف32 اتصال SSE (429 لما زاد).
 //  4) SEC-5: منقّى SVG يفكّ الكيانات أولاً — `&#106;avascript:` كان يمرّ.
@@ -8,12 +7,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 
-import {
-  isAdminPath,
-  adminAuthCredential,
-  checkAdminAuth,
-  enforceAdminAuth,
-} from '../server/admin-auth.mjs';
 import { hostAllowed, svgIsSafe, openEvents, MAX_SSE_CLIENTS, editorStats } from '../server/editor-api.mjs';
 
 const fakeRes = () => {
@@ -35,60 +28,6 @@ const fakeRes = () => {
   return res;
 };
 const fakeReq = () => new EventEmitter();
-
-// ── 1) مصادقة الإدارة ────────────────────────────────────────────────────────
-test('admin auth', async (t) => {
-  await t.test('disabled when STUDIO_ADMIN_BASIC unset/invalid', () => {
-    delete process.env.STUDIO_ADMIN_BASIC;
-    assert.equal(adminAuthCredential(), null);
-    assert.equal(checkAdminAuth({ headers: {} }), true); // معطّلة ⇒ كل شيء مسموح
-    process.env.STUDIO_ADMIN_BASIC = 'no-colon';
-    assert.equal(adminAuthCredential(), null); // تالف ⇒ معطّلة
-    delete process.env.STUDIO_ADMIN_BASIC;
-  });
-
-  await t.test('enabled: correct/wrong/missing credentials', () => {
-    process.env.STUDIO_ADMIN_BASIC = 'admin:s3cret-value';
-    assert.equal(adminAuthCredential(), 'admin:s3cret-value');
-    const ok = { headers: { authorization: `Basic ${Buffer.from('admin:s3cret-value').toString('base64')}` } };
-    const badPass = { headers: { authorization: `Basic ${Buffer.from('admin:wrong').toString('base64')}` } };
-    const badUser = { headers: { authorization: `Basic ${Buffer.from('hacker:s3cret-value').toString('base64')}` } };
-    const bearer = { headers: { authorization: 'Bearer whatever' } };
-    const none = { headers: {} };
-    assert.equal(checkAdminAuth(ok), true);
-    assert.equal(checkAdminAuth(badPass), false);
-    assert.equal(checkAdminAuth(badUser), false);
-    assert.equal(checkAdminAuth(bearer), false);
-    assert.equal(checkAdminAuth(none), false);
-    // مقارنة آمنة زمنياً: فروق الأطوال لا ترمي استثناءً
-    assert.equal(checkAdminAuth({ headers: { authorization: `Basic ${Buffer.from('a').toString('base64')}` } }), false);
-    delete process.env.STUDIO_ADMIN_BASIC;
-  });
-
-  await t.test('enforceAdminAuth sends401 and stops only when unauthorized', () => {
-    process.env.STUDIO_ADMIN_BASIC = 'admin:s3cret-value';
-    const blocked = fakeRes();
-    assert.equal(enforceAdminAuth({ headers: {} }, blocked), true);
-    assert.equal(blocked.statusCode, 401);
-    assert.match(blocked.headers['www-authenticate'], /Basic/);
-    assert.match(blocked.body, /401/);
-
-    const allowed = fakeRes();
-    const cred = `Basic ${Buffer.from('admin:s3cret-value').toString('base64')}`;
-    assert.equal(enforceAdminAuth({ headers: { authorization: cred } }, allowed), false);
-    assert.equal(allowed.statusCode, null); // لم يُردَّ شيء
-    delete process.env.STUDIO_ADMIN_BASIC;
-  });
-
-  await t.test('isAdminPath scopes exactly to the admin surface', () => {
-    for (const p of ['/editor', '/editor/', '/editor/index.html', '/api-editor', '/api-editor/events', '/api-studio', '/api-studio/status']) {
-      assert.equal(isAdminPath(p), true, p);
-    }
-    for (const p of ['/', '/ar', '/en/cart', '/store/v1/products', '/__studio/checkout', '/editorfoo', '/api-editorfoo']) {
-      assert.equal(isAdminPath(p), false, p);
-    }
-  });
-});
 
 // ── 2) SEC-1: حارس القراءات بالمضيف ─────────────────────────────────────────
 test('SEC-1 read guard: hostAllowed', () => {

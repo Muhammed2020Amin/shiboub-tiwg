@@ -238,8 +238,7 @@ export async function handleEditorApi(req, res, url) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       assertMutationAllowed(req);
     } else if (!hostAllowed(req.headers.host)) {
-      // SEC-1: القراءات تُقيَّد بالمضيف (ضد DNS-rebinding) — وسطح الإدارة كله
-      // يبقى خلف مصادقة STUDIO_ADMIN_BASIC حين تكون مفعّلة (admin-auth.mjs).
+      // SEC-1: القراءات تُقيَّد بالمضيف ضد DNS-rebinding؛ هذا ليس تسجيل دخول.
       return sendJson(res, 403, { error: 'Host not allowed' });
     }
 
