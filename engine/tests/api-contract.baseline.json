@@ -1,0 +1,371 @@
+{
+  "/advertisements": {
+    "shape": "array",
+    "keys": [
+      "colors",
+      "description",
+      "icon",
+      "id",
+      "pages",
+      "target",
+      "title",
+      "url"
+    ]
+  },
+  "/apps/snippets": {
+    "shape": "array",
+    "keys": [
+      "app_id",
+      "app_slug",
+      "id",
+      "service",
+      "snippets",
+      "status"
+    ]
+  },
+  "/apps/snippets/settings": {
+    "shape": "object",
+    "keys": [
+      "apps"
+    ]
+  },
+  "/blog": {
+    "shape": "object",
+    "keys": [
+      "articles",
+      "categories",
+      "popular",
+      "slides"
+    ]
+  },
+  "/blog/articles": {
+    "shape": "array",
+    "keys": [
+      "author",
+      "created_at",
+      "description",
+      "id",
+      "image",
+      "meta",
+      "name",
+      "promotion_title",
+      "stats",
+      "tags",
+      "url"
+    ]
+  },
+  "/blog/articles/:id": {
+    "shape": "object",
+    "keys": [
+      "author",
+      "categories",
+      "created_at",
+      "description",
+      "id",
+      "image",
+      "meta",
+      "name",
+      "promotion_title",
+      "related",
+      "stats",
+      "tags",
+      "url"
+    ]
+  },
+  "/brands": {
+    "shape": "array",
+    "keys": [
+      "ar_char",
+      "banner",
+      "channels",
+      "description",
+      "en_char",
+      "id",
+      "label",
+      "logo",
+      "metadata",
+      "name",
+      "status"
+    ]
+  },
+  "/brands/:id": {
+    "shape": "object",
+    "keys": [
+      "ar_char",
+      "banner",
+      "channels",
+      "description",
+      "en_char",
+      "id",
+      "label",
+      "logo",
+      "metadata",
+      "name",
+      "status"
+    ]
+  },
+  "/cart/:id": {
+    "shape": "object",
+    "keys": [
+      "cart",
+      "googleTags"
+    ]
+  },
+  "/cart/latest": {
+    "shape": "object",
+    "keys": [
+      "cart",
+      "googleTags"
+    ]
+  },
+  "/categories/:id": {
+    "shape": "object",
+    "keys": [
+      "icon",
+      "id",
+      "id_",
+      "image",
+      "items",
+      "name",
+      "sub_categories",
+      "url"
+    ]
+  },
+  "/categories/:ide19d6-50f6-4e9e-8f80-e4435c900e22-500x500-68OSNCotToBnQGptBk56RfpHUF7FQ7JM4Ym87IIg.jpg": {
+    "shape": null,
+    "keys": []
+  },
+  "/checkout/thank-you/:id": {
+    "shape": null,
+    "keys": []
+  },
+  "/comments": {
+    "shape": "array",
+    "keys": [
+      "avatar",
+      "can_update",
+      "city",
+      "content",
+      "created_at",
+      "customer_id",
+      "date",
+      "factor_reviews",
+      "has_order",
+      "id",
+      "images",
+      "is_pending",
+      "is_pinned",
+      "kind",
+      "likes_count",
+      "name",
+      "product",
+      "rating",
+      "replies",
+      "session_id",
+      "stars",
+      "status",
+      "text",
+      "type",
+      "videos"
+    ]
+  },
+  "/component/list": {
+    "shape": "array",
+    "keys": []
+  },
+  "/currencies": {
+    "shape": "array",
+    "keys": [
+      "amount",
+      "code",
+      "name",
+      "status",
+      "symbol"
+    ]
+  },
+  "/custom-urls": {
+    "shape": null,
+    "keys": []
+  },
+  "/loyalty": {
+    "shape": null,
+    "keys": []
+  },
+  "/menus/footer": {
+    "shape": "array",
+    "keys": [
+      "order",
+      "target",
+      "title",
+      "url"
+    ]
+  },
+  "/menus/header": {
+    "shape": "array",
+    "keys": [
+      "attrs",
+      "children",
+      "has_children",
+      "id",
+      "image",
+      "is_by_form_builder",
+      "link_attrs",
+      "order",
+      "products",
+      "target",
+      "title",
+      "url"
+    ]
+  },
+  "/offers/product/:id": {
+    "shape": "array",
+    "keys": [
+      "description",
+      "details",
+      "id",
+      "title",
+      "type"
+    ]
+  },
+  "/orders/:id": {
+    "shape": null,
+    "keys": []
+  },
+  "/pages/:id": {
+    "shape": "object",
+    "keys": [
+      "content",
+      "id",
+      "name",
+      "type"
+    ]
+  },
+  "/products": {
+    "shape": "array",
+    "keys": [
+      "calories",
+      "can_add_note",
+      "can_upload_file",
+      "currency",
+      "description",
+      "discount_ends",
+      "gtin",
+      "has_preorder_campaign",
+      "id",
+      "image",
+      "is_available",
+      "is_free_shipping",
+      "is_on_sale",
+      "is_out_of_stock",
+      "is_require_shipping",
+      "is_taxable",
+      "max_quantity",
+      "mpn",
+      "name",
+      "preorder",
+      "price",
+      "promotion_title",
+      "quantity",
+      "regular_price",
+      "sale_price",
+      "sku",
+      "starting_price",
+      "status",
+      "subtitle",
+      "type",
+      "url",
+      "weight"
+    ]
+  },
+  "/products/:id/cashback-offer": {
+    "shape": "array",
+    "keys": []
+  },
+  "/products/:id/details": {
+    "shape": "object",
+    "keys": [
+      "barcode",
+      "base_currency_price",
+      "brand",
+      "bundle",
+      "calories",
+      "can_add_note",
+      "can_show_remained_quantity",
+      "can_upload_file",
+      "category",
+      "currency",
+      "description",
+      "discount_ends",
+      "giftable",
+      "gtin",
+      "has_custom_form",
+      "has_metadata",
+      "has_preorder_campaign",
+      "has_read_more",
+      "has_size_guide",
+      "id",
+      "image",
+      "images",
+      "included_products",
+      "is_available",
+      "is_free_shipping",
+      "is_hidden_quantity",
+      "is_on_sale",
+      "is_out_of_stock",
+      "is_require_shipping",
+      "is_taxable",
+      "is_wallet_gift_card",
+      "max_quantity",
+      "mpn",
+      "name",
+      "notify_availability",
+      "options",
+      "preorder",
+      "price",
+      "promotion_title",
+      "quantity",
+      "rating",
+      "regular_price",
+      "sale_price",
+      "sku",
+      "skus",
+      "sold_quantity",
+      "starting_price",
+      "status",
+      "subtitle",
+      "supports_delivery",
+      "supports_pickup",
+      "tags",
+      "type",
+      "url",
+      "weight"
+    ]
+  },
+  "/rating/summary/:id": {
+    "shape": "object",
+    "keys": [
+      "count",
+      "factors",
+      "rating",
+      "recommendation",
+      "reviews"
+    ]
+  },
+  "/store/settings": {
+    "shape": "object",
+    "keys": [
+      "account",
+      "affiliate",
+      "currencies",
+      "debug",
+      "headers",
+      "jitsu",
+      "languages",
+      "login",
+      "policy_url",
+      "store",
+      "theme",
+      "trace_console"
+    ]
+  }
+}
