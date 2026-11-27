@@ -1,0 +1,73 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/brands",
+    "query": "",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": [
+      {
+        "id": 1146128145,
+        "name": "هاي",
+        "label": "هاي",
+        "description": "هاي هي شركة تصنيع أثاث فاخرة تأسست في الولايات المتحدة، مع التركيز على الجودة والتصميمات الفاخرة لتلبية أذواق العملاء المتطلبة. تقدم باسيت تجربة تسوق فريدة من نوعها لأولئك الذين يبحثون عن أثاث يجمع بين الأناقة والراحة.",
+        "banner": "https://cdn.salla.sa/mQgZlG/JsX391vNFdRaHewpcjjDp6qs2eUHC9uObr4RXeIf.jpg",
+        "logo": "https://cdn.salla.sa/mQgZlG/hz0de0ALihzWnLGMUatUE9UvdLMW8kj4YPO2ddNL.jpg",
+        "status": true,
+        "ar_char": "ه",
+        "en_char": "H",
+        "channels": [],
+        "metadata": {
+          "title": "Bassett",
+          "description": "",
+          "url": ""
+        }
+      },
+      {
+        "id": 1038607388,
+        "name": "فيترا",
+        "label": "فيترا",
+        "description": "فيترا هي وجهة فريدة للتسوق للأثاث ومستلزمات المنزل في الكويت. تقدم تشكيلة واسعة من المنتجات عالية الجودة والتصاميم العصرية لتلبية احتياجات وتفضيلات العملاء.",
+        "banner": "https://cdn.salla.sa/mQgZlG/0OTl1bQ1JxdV4LFnklmZ27qzjJdlPdpKlzykYtEV.jpg",
+        "logo": "https://cdn.salla.sa/mQgZlG/2UrtWoRnOcSaKiT4YsrOupJPnsQTsNaDEClitQpW.jpg",
+        "status": true,
+        "ar_char": "ف",
+        "en_char": "F",
+        "channels": [],
+        "metadata": {
+          "title": "",
+          "description": "",
+          "url": ""
+        }
+      },
+      {
+        "id": 729170207,
+        "name": "جوسف",
+        "label": "جوسف",
+        "description": "بو كونسبت هي علامة تجارية دانماركية رائدة في تصميم الأثاث الحديث والمستلزمات المنزلية. تتميز بتقديم منتجات ذات أناقة فريدة وجودة عالية لتحقيق تجارب ديكور حديثة وأنيقة.",
+        "banner": null,
+        "logo": "https://cdn.salla.sa/mQgZlG/sNVuVpMEheut5kdqdrCIFb8oN4EukNHcqmu5j1E6.jpg",
+        "status": true,
+        "ar_char": "ج",
+        "en_char": "J",
+        "channels": [],
+        "metadata": {
+          "title": "BoConcept",
+          "description": "",
+          "url": ""
+        }
+      }
+    ],
+    "cursor": {
+      "current": 1,
+      "previous": null,
+      "next": null,
+      "count": 3
+    }
+  },
+  "recorded_at": "2026-11-18T21:24:34.767Z"
+}

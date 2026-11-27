@@ -1,0 +1,33 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/products",
+    "query": "filterable=1&per_page=16&sort=ourSuggest&source=categories&source_value%5B%5D=58e19d6-50f6-4e9e-8f80-e4435c900e22-500x500-68OSNCotToBnQGptBk56RfpHUF7FQ7JM4Ym87IIg.jpg",
+    "lang": "ar"
+  },
+  "status": 422,
+  "body": {
+    "status": 422,
+    "success": false,
+    "error": {
+      "code": "error",
+      "message": "حقول غير صالحة",
+      "error": {
+        "events": {
+          "twilight::api": [],
+          "page.view": {
+            "route": "api.product.list",
+            "link": "https://salla.sa/api/v1/products?filterable=1&per_page=16&sort=ourSuggest&source=categories&source_value%5B0%5D=58e19d6-50f6-4e9e-8f80-e4435c900e22-500x500-68OSNCotToBnQGptBk56RfpHUF7FQ7JM4Ym87IIg.jpg",
+            "fingerprint": "23b25dc0b3e30f2b560c405615b479ee50423eab"
+          }
+        }
+      },
+      "fields": {
+        "source_value": [
+          "حقل التصنيفات مطلوب."
+        ]
+      }
+    }
+  },
+  "recorded_at": "2026-11-05T00:23:32.802Z"
+}

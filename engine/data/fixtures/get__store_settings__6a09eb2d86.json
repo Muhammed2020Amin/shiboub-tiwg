@@ -1,0 +1,673 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/store/settings",
+    "query": "include%5B%5D=currencies&include%5B%5D=external_services&include%5B%5D=languages&include%5B%5D=payments&include%5B%5D=product_widgets&include%5B%5D=settings&include%5B%5D=store&include%5B%5D=theme&include%5B%5D=theme_settings&include%5B%5D=user",
+    "lang": "en",
+    "scope": "[\"1510890315\",\"\",\"\",\"\",\"\",\"\",\"engine\"]"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "store": {
+        "id": 1510890315,
+        "ray": 50,
+        "logo": "https://cdn.salla.network/salla.com/logo-wide-1.svg",
+        "icon": "https://cdn.salla.network/salla.com/logo-wide-1.svg",
+        "name": "ثيم رائد",
+        "username": "dev-vgckq3fssfhjewwi",
+        "store_country": "SA",
+        "country": "SA",
+        "url": "https://demostore.salla.sa/en/dev-vgckq3fssfhjewwi/",
+        "settings": {
+          "auth": {
+            "email_allowed": true,
+            "mobile_allowed": false,
+            "is_email_required": false,
+            "countries": [
+              "sa"
+            ],
+            "force_login": false,
+            "social_attempt_enabled": false,
+            "whatsapp_allowed": false,
+            "whatsapp_countries": [],
+            "whatsapp_merchant_allowed": false,
+            "login_tab": false,
+            "user_country": "US",
+            "config": null
+          },
+          "cart": {
+            "apply_coupon_enabled": true,
+            "basket_gap": true,
+            "multi_coupon": false,
+            "has_checkout_coupons": true,
+            "has_thankyou_coupons": false
+          },
+          "product": {
+            "total_sold_enabled": 1,
+            "manual_quantity": true,
+            "fit_type": "cover",
+            "related_products_enabled": true,
+            "product-recommendation-type": "brand",
+            "filters": {
+              "category_id": true,
+              "brand_id": true,
+              "price": true,
+              "variants": true,
+              "rating": true,
+              "tag_name": false
+            },
+            "show_comments": true,
+            "user_can_comment": true,
+            "show_price_as_dash": false,
+            "notify_options_availability": true,
+            "show_special_offers": true,
+            "show_more": true,
+            "availability_notify": {
+              "email": true,
+              "sms": false,
+              "mobile": false,
+              "whatsapp": false
+            },
+            "bought_together": true,
+            "hide_out_of_stock": false,
+            "sort_options": [
+              "ourSuggest",
+              "bestSell",
+              "topRated",
+              "priceFromTopToLow",
+              "priceFromLowToTop"
+            ]
+          },
+          "category": {
+            "testimonial_enabled": true
+          },
+          "payments": [
+            "mada",
+            "credit_card",
+            "bank",
+            "apple_pay",
+            "cod"
+          ],
+          "arabic_numbers_enabled": false,
+          "content_copyright": false,
+          "display_copyright": true,
+          "use_sar_symbol": true,
+          "is_multilingual": true,
+          "currencies_enabled": true,
+          "rating_enabled": true,
+          "rating": {
+            "is_enabled": true,
+            "show_on_category": true,
+            "show_on_product": true,
+            "can_rate_store": true,
+            "can_rate_product": true,
+            "can_rate_shipping": true,
+            "show_rating_summary": false,
+            "show_recommendation": true,
+            "allow_likes": true,
+            "allow_attach_images": true,
+            "required_attach_images": false,
+            "allow_attach_videos": false,
+            "required_attach_videos": false,
+            "allow_contact_support": true,
+            "allow_update": false,
+            "update_period": 7,
+            "can_customer_hide_name": false,
+            "visitor_can_comment": true,
+            "page_feedback_enabled": true,
+            "allow_reviews_from_product_page": true,
+            "rating_store_points": null,
+            "rating_product_points": null,
+            "rating_shipping_company_points": null,
+            "rating_product_with_image_points": null
+          },
+          "blog": {
+            "is_enabled": true,
+            "allow_likes_and_comments": true
+          },
+          "is_loyalty_enabled": false,
+          "keys": {
+            "maps": "AIzaSyAZpoNuLbXR-VvGYEP4ZbMD9FqZiwjkIkU",
+            "gtm": [
+              "GTM-TGFC6FV"
+            ]
+          },
+          "is_salla_gateway": false,
+          "upload_size": 2000,
+          "gtm_order_completed": true,
+          "tax": {
+            "number": "123456789",
+            "certificate": "https://cdn.salla.sa/mQgZlG/KwZTcRtSYDReyu3rdF7c5g2ziQwRlHZQAyJcJq2c.jpg",
+            "taxable_prices_enabled": true
+          },
+          "certificate": {
+            "id": "1234567890"
+          },
+          "made_in_ksa": false,
+          "commercial_number": null,
+          "freelance_number": null,
+          "buy_now": {
+            "label": "Salla",
+            "countryCode": "SA",
+            "supportedCountries": [
+              "SA",
+              "BH",
+              "KW",
+              "OM",
+              "QA",
+              "AE",
+              "JO"
+            ],
+            "supportedNetworks": [
+              "mada",
+              "masterCard",
+              "visa"
+            ],
+            "validateUri": "/dev-vgckq3fssfhjewwi/checkout/applepay/validate",
+            "myfatoorahS2s": true,
+            "myfatoorahEmbedded": false,
+            "hostedRedirect": false,
+            "currency": "SAR",
+            "networks": [
+              "mada",
+              "masterCard",
+              "visa"
+            ],
+            "countries": [
+              "SA",
+              "BH",
+              "KW",
+              "OM",
+              "QA",
+              "AE",
+              "JO"
+            ],
+            "is_digital": false,
+            "guest_checkout": true,
+            "merchant_identifier": "salla-internal.salla.sa",
+            "redirect_to_checkout": false
+          },
+          "installments": [],
+          "quick_order": null,
+          "bullet_delivery": null
+        },
+        "meta": {
+          "title": "",
+          "description": "",
+          "keywords": ""
+        },
+        "scope": null,
+        "template": null,
+        "contacts": {
+          "mobile": "8001111210",
+          "phone": "8001111210",
+          "email": "support@salla.sa",
+          "telegram": "https://t.me/salladev"
+        },
+        "social": {
+          "instagram": "https://www.instagram.com/sallaapp",
+          "twitter": "https://x.com/SallaApp",
+          "tiktok": "https://www.tiktok.com/@sallaapp",
+          "youtube": "https://www.youtube.com/@SallaApp"
+        },
+        "description": "<p>This demo store allows you to explore the look and design of stores on the Salla platform. Browse the categories, try the shopping experience, and preview the features as if you were a real custome",
+        "apps": {
+          "appstore": "https://apps.apple.com/sa/app/%D8%B3%D9%84%D8%A9-%D8%AA%D8%AC%D8%A7%D8%B1%D8%A9-%D8%A5%D9%84%D9%83%D8%AA%D8%B1%D9%88%D9%86%D9%8A%D8%A9-%D8%B3%D9%87%D9%84%D8%A9/id1148458340",
+          "googleplay": "https://play.google.com/store/apps/details?id=com.emoney.sallacp"
+        },
+        "features": [
+          "loyalty-system-v2",
+          "conditional-offer",
+          "custom-fields",
+          "legacy-login-flow",
+          "guest-checkout",
+          "embedded-login-checkout",
+          "cross-store-login",
+          "salla-account",
+          "tiered-offer",
+          "utm-client-ids",
+          "bullet-delivery-v2",
+          "order-options",
+          "feedback-video-attachments",
+          "customer-data-export",
+          "customer-account-deletion",
+          "customer-global-sign-out",
+          "allow-reviews-from-product-page",
+          "ai-driven-personalized-product",
+          "account-handoff",
+          "custom-urls",
+          "reorder",
+          "buy_as_gift",
+          "new_popup_rating",
+          "use-translations-cdn"
+        ],
+        "is_merchant": false,
+        "support_pickup": true,
+        "order_instruction": {
+          "thank_title": "شكرا لتسوّقكم عبر متجرنا ☺️",
+          "order_instructions_payment_waiting": "طلبك حالياً غير مؤكد !<br>نأمل تأكيد الدفع عبر الرابط المرسل لجوالك",
+          "order_instructions_under_review": "تم استقبال طلبك بنجاح<br>ستتم مراجعة الطلب وتأكيده في أقرب وقت",
+          "order_instructions_completed": "تم استقبال طلبك بنجاح<br>سيتم تجهيز الطلب في أقرب وقت"
+        },
+        "shipping": {
+          "delivery_location": null,
+          "express_delivery_promise": null,
+          "support_pickup": true,
+          "has_bullet_delivery_tag": false
+        }
+      },
+      "debug": false,
+      "theme": {
+        "name": "227379448",
+        "profile": {
+          "id": 1658607655,
+          "name": null
+        },
+        "mode": "live",
+        "framework": "react",
+        "translations_hash": "178990889144",
+        "is_rtl": false,
+        "color": {
+          "primary": "#0099e5",
+          "text": "#ffffff",
+          "is_dark": true,
+          "reverse_primary": "#001a66",
+          "reverse_text": "#ccffff"
+        },
+        "settings": {
+          "font": {
+            "id": 5,
+            "url": "/fonts/dubai.css",
+            "name": "دبي (أبجد هوز)",
+            "type": 1,
+            "family_name": "Dubai"
+          },
+          "imageZoom": false,
+          "show_tags": true,
+          "store_color": "#0099e5",
+          "header_layout": "default",
+          "homepage_type": "custom",
+          "theme_version": "latest",
+          "footer_is_dark": false,
+          "topnav_is_dark": false,
+          "use_sar_symbol": true,
+          "important_links": true,
+          "store_font_type": "default",
+          "enable_more_menu": true,
+          "footer_menu_type": "default",
+          "header_is_sticky": true,
+          "header_menu_type": 1473353380,
+          "default_font_name": "خط سلة الافتراضي (جديد)",
+          "translations_hash": "1789908891",
+          "sticky_add_to_cart": true,
+          "salla_theme_framework": "react",
+          "is_more_button_enabled": true,
+          "slider_background_size": "cover",
+          "vertical_fixed_products": false,
+          "enable_add_product_toast": true,
+          "product_show_breadcrumbs": true,
+          "squar_photo_bg_image_size": "cover",
+          "is_show_more_detail_enabled": true,
+          "notify_when_available_in_card": true,
+          "product_index_show_breadcrumbs": true,
+          "is_breadcrumbs_enabled": true
+        },
+        "assets": "https://cdn.assets.salla.network/themes//:path",
+        "bundle_assets": "https://cdn.assets.salla.network/themes/:bundle/latest/:component.js",
+        "twilight": {
+          "version": "3.0.79"
+        },
+        "side_menu_enabled": null,
+        "font": {
+          "id": 5,
+          "name": "Dubai",
+          "path": "/fonts/dubai.css",
+          "type": "default",
+          "url": "https://cdn.salla.network/fonts/dubai.css?v=2.0.5"
+        },
+        "components": [],
+        "isDark": null
+      },
+      "trace_console": false,
+      "external_services": {
+        "services::viewed-product.init": {
+          "services": {
+            "viewed-product": {
+              "titile": {
+                "ar": "شاهدتها مؤخرا",
+                "en": "watched it recently"
+              },
+              "allowed_pages": [
+                "thank-you"
+              ],
+              "limit": 32
+            }
+          }
+        }
+      },
+      "currencies": {
+        "AED": {
+          "code": "AED",
+          "name": "UAE Dirham",
+          "symbol": "AED",
+          "amount": 0.978745,
+          "country_code": "ae"
+        },
+        "AUD": {
+          "code": "AUD",
+          "name": "Australian Dollar",
+          "symbol": "AUD",
+          "amount": 0.397036,
+          "country_code": "au"
+        },
+        "BHD": {
+          "code": "BHD",
+          "name": "Bahraini Dinar",
+          "symbol": "BHD",
+          "amount": 0.100565,
+          "country_code": "bh"
+        },
+        "CAD": {
+          "code": "CAD",
+          "name": "Canadian Dollar",
+          "symbol": "CAD",
+          "amount": 0.38194,
+          "country_code": "ca"
+        },
+        "CNY": {
+          "code": "CNY",
+          "name": "Renminbi",
+          "symbol": "CNY",
+          "amount": 1.776959,
+          "country_code": "cn"
+        },
+        "DZD": {
+          "code": "DZD",
+          "name": "Algerian Dinar",
+          "symbol": "DZD",
+          "amount": 36.549063,
+          "country_code": "dz"
+        },
+        "EGP": {
+          "code": "EGP",
+          "name": "Egyptian Pound",
+          "symbol": "EGP",
+          "amount": 14.324643,
+          "country_code": "eg"
+        },
+        "EUR": {
+          "code": "EUR",
+          "name": "Euro",
+          "symbol": "EUR",
+          "amount": 0.242898,
+          "country_code": "eu"
+        },
+        "GBP": {
+          "code": "GBP",
+          "name": "Pound Sterling",
+          "symbol": "GBP",
+          "amount": 0.202722,
+          "country_code": "gb"
+        },
+        "ILS": {
+          "code": "ILS",
+          "name": "New Shekels",
+          "symbol": "ILS",
+          "amount": 0.873592,
+          "country_code": "il"
+        },
+        "INR": {
+          "code": "INR",
+          "name": "Indian Rupee",
+          "symbol": "INR",
+          "amount": 24.909149,
+          "country_code": "in"
+        },
+        "IQD": {
+          "code": "IQD",
+          "name": "Iraqi Dinar",
+          "symbol": "IQD",
+          "amount": 404.125591,
+          "country_code": "iq"
+        },
+        "JOD": {
+          "code": "JOD",
+          "name": "Jordanian Dinar",
+          "symbol": "JOD",
+          "amount": 0.188953,
+          "country_code": "jo"
+        },
+        "JPY": {
+          "code": "JPY",
+          "name": "Japanese Yen",
+          "symbol": "JPY",
+          "amount": 42.47735313,
+          "country_code": "jp"
+        },
+        "KWD": {
+          "code": "KWD",
+          "name": "Kuwaiti Dinar",
+          "symbol": "KWD",
+          "amount": 0.083077,
+          "country_code": "kw"
+        },
+        "LYD": {
+          "code": "LYD",
+          "name": "Libyan Dinar",
+          "symbol": "LYD",
+          "amount": 1.724087,
+          "country_code": "ly"
+        },
+        "MAD": {
+          "code": "MAD",
+          "name": "Moroccan Dirham",
+          "symbol": "MAD",
+          "amount": 2.655107,
+          "country_code": "ma"
+        },
+        "MRO": {
+          "code": "MRO",
+          "name": "Mauritanian Ouguiya",
+          "symbol": "MRO",
+          "amount": 95.18,
+          "country_code": "mr"
+        },
+        "MYR": {
+          "code": "MYR",
+          "name": "Malaysian Ringgit",
+          "symbol": "MYR",
+          "amount": 1.096674,
+          "country_code": "my"
+        },
+        "OMR": {
+          "code": "OMR",
+          "name": "Omani Rial",
+          "symbol": "OMR",
+          "amount": 0.102474,
+          "country_code": "om"
+        },
+        "PKR": {
+          "code": "PKR",
+          "name": "Pakistani Rupee",
+          "symbol": "PKR",
+          "amount": 73.701889,
+          "country_code": "pk"
+        },
+        "QAR": {
+          "code": "QAR",
+          "name": "Qatari Riyal",
+          "symbol": "QAR",
+          "amount": 0.971882,
+          "country_code": "qa"
+        },
+        "SAR": {
+          "code": "SAR",
+          "name": "Saudi Riyal",
+          "symbol": "SAR",
+          "amount": 1,
+          "country_code": "sa"
+        },
+        "SDG": {
+          "code": "SDG",
+          "name": "Sudanese Pound",
+          "symbol": "SDG",
+          "amount": 160.303647,
+          "country_code": "sd"
+        },
+        "SEK": {
+          "code": "SEK",
+          "name": "Swedish Krona",
+          "symbol": "SEK",
+          "amount": 2.710709,
+          "country_code": "se"
+        },
+        "USD": {
+          "code": "USD",
+          "name": "US Dollar",
+          "symbol": "USD",
+          "amount": 0.266506,
+          "country_code": "us"
+        }
+      },
+      "languages": {
+        "AR": {
+          "name": "العربية",
+          "code": "ar",
+          "url": "https://assets.salla.sa/images/flags/ar.svg",
+          "is_rtl": true,
+          "country_code": "sa",
+          "has_custom_translations": false
+        },
+        "EN": {
+          "name": "English",
+          "code": "en",
+          "url": "https://assets.salla.sa/images/flags/en.svg",
+          "is_rtl": false,
+          "country_code": "gb",
+          "has_custom_translations": false
+        }
+      },
+      "user": {
+        "id": null,
+        "type": "guest",
+        "email": null,
+        "mobile": null,
+        "language_code": "en",
+        "currency_code": "USD",
+        "country_code": "US",
+        "can_comment": true,
+        "avatar": "https://cdn.assets.salla.network/prod/stores/themes/default/assets/images/avatar_male.png",
+        "is_hidden_name": null,
+        "default_geo_location": {
+          "lat": 45.59456,
+          "lng": -121.17868
+        },
+        "first_name": null,
+        "last_name": null,
+        "is_notifiable": false,
+        "fetched_at": "2026-11-27",
+        "gender": "",
+        "birthday": null
+      },
+      "headers": {
+        "S-Ray": 50,
+        "s-version-id": 1658607655
+      },
+      "login": {
+        "url": "https://accounts.salla.com",
+        "turnstile_site_key": "0x4AAAAAAAw2tbDBgPI9NUvr",
+        "turnstile": {
+          "key": "0x4AAAAAAAw2tbDBgPI9NUvr",
+          "enabled": false,
+          "displayed": false,
+          "mismatched": true,
+          "level": "off"
+        },
+        "social": {
+          "google": true,
+          "facebook": true,
+          "apple": true,
+          "x": false
+        },
+        "mode": "sessionless"
+      },
+      "account": {
+        "url": "https://accounts.salla.com"
+      },
+      "jitsu": {
+        "host": "https://st.salla.dev",
+        "key": "yAKBxDDlIeg8c0qsNtlkjo4up1iTv68J:XSd8tVk8rqijFlxTacQv5QlAGcVuYPzy",
+        "debug_key": "bbLD6Xqr1OKsDJfxZBCy7SJN1RIsrkBp:WEa99iY220v9qX7KiuAlML9ldSFJKW2p",
+        "events": [
+          "Order Completed",
+          "Product Added",
+          "Product Removed",
+          "Product Viewed",
+          "Product Added to Wishlist",
+          "Product Removed from Wishlist",
+          "Cart Viewed",
+          "Products Searched",
+          "Product List Viewed",
+          "Signed Up",
+          "Signed In",
+          "Signed Out",
+          "Product Reviewed",
+          "Product Shared",
+          "Checkout Started",
+          "Payment Info Entered",
+          "Coupon Applied",
+          "Coupon Denied",
+          "Coupon Entered",
+          "Coupon Removed",
+          "Checkout Step Completed",
+          "Promotion Viewed",
+          "Promotion Clicked",
+          "User Profile Updated",
+          "Product List Filtered",
+          "Cart Updated",
+          "Payment Failed",
+          "Checkout Step Viewed",
+          "Market Selected",
+          "Address Added",
+          "Address Updated",
+          "Map Clicked",
+          "Product Reordered",
+          "Recommendation List Viewed",
+          "Product Clicked",
+          "Payment Submitted",
+          "Payment Succeeded",
+          "Payment Pending",
+          "Guest Registered",
+          "Promotion Applied",
+          "Promotion Removed",
+          "Thank You Cashback Viewed",
+          "Account Data Requested",
+          "Account Deactivated",
+          "Address Deleted"
+        ],
+        "track_url": null,
+        "context": {
+          "extra": {
+            "version": "1.1922.1",
+            "headers": {
+              "s-app-os": "browser",
+              "s-app-version": "2.14.363",
+              "s-source": "twilight",
+              "s-theme-type": "react"
+            }
+          }
+        }
+      },
+      "affiliate": {
+        "utm_url": "https://api.salla.dev/marketing/v1/tracking/visits",
+        "cta_enabled": true
+      },
+      "policy_url": "",
+      "experiment_running": true
+    }
+  },
+  "recorded_at": "2026-11-26T23:52:17.393Z"
+}

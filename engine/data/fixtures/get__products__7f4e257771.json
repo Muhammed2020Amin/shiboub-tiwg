@@ -1,0 +1,127 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/products",
+    "query": "per_page=16&source=related&source_value%5B%5D=677709975",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": [
+      {
+        "id": "1361945446",
+        "scope_id": null,
+        "source": null,
+        "synced_at": null,
+        "sort": "0",
+        "name": "كرسي خشيي حسب الطلب 99",
+        "description": null,
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/كرسي-خشيي-حسب-الطلب-99/p1361945446",
+        "promotion_title": "",
+        "subtitle": "",
+        "type": "service",
+        "status": "sale",
+        "weight": null,
+        "calories": 0,
+        "sku": null,
+        "rating": null,
+        "quantity": null,
+        "sold_quantity": null,
+        "max_quantity": null,
+        "is_taxable": true,
+        "category": {
+          "name": "هداياهدايا",
+          "url": null
+        },
+        "sale_channels_external": [],
+        "original_image": null,
+        "image": {
+          "url": "https://cdn.salla.sa/mQgZlG/9f98b50b-e9cd-4495-9d58-001746481dc2-500x500-IBuNZoBCb9g3TwvL1ZQP2VVSwJekjhskynz0sdzS.jpg"
+        },
+        "brand": {
+          "id": null,
+          "url": null,
+          "name": null
+        },
+        "tags": [],
+        "can_add_note": true,
+        "can_upload_file": true,
+        "is_on_sale": false,
+        "is_hidded_quantity": false,
+        "is_available": true,
+        "is_donation": false,
+        "is_out_of_stock": false,
+        "is_require_shipping": true,
+        "is_dynamic_pricing": false,
+        "regular_price": 100,
+        "price": 100,
+        "sale_price": 100,
+        "starting_price": 100,
+        "currency": "SAR",
+        "mpn": null,
+        "gtin": null,
+        "google_taxonomy_id": null,
+        "discount_ends": null,
+        "discount_starts": null,
+        "has_options": true,
+        "pinned": false,
+        "mahly_category_id": null,
+        "spam_status": 0,
+        "branches": [],
+        "branches_v2": [],
+        "has_preorder_campaign": false,
+        "preorder": {
+          "end_date": "2026-05-10",
+          "availability_date": "2025-11-13",
+          "activate_countdown": "1",
+          "name": "جملة الطلب المسبق",
+          "active": "1",
+          "promotion_label_enabled": "1",
+          "promotion_label": [
+            {
+              "text": "طلب مسبق",
+              "locale": "ar"
+            }
+          ],
+          "start_date": "2025-11-09",
+          "scopes": []
+        },
+        "sub_products": [],
+        "custom_url": "",
+        "hash_id": "1361945446",
+        "cost_price": 100,
+        "store_status": "active",
+        "bundle_type": 1,
+        "is_bundle": false,
+        "active_advance": true,
+        "with_tax": true,
+        "position": 1,
+        "is_free_shipping": false,
+        "unlimited_quantity": false,
+        "features": {
+          "availability_notify": {
+            "email": true,
+            "sms": false,
+            "mobile": false,
+            "whatsapp": false
+          },
+          "show_rating": true
+        }
+      }
+    ],
+    "fetched_at": "2026-11-08T13:07:24.750Z",
+    "metadata": {
+      "request_id": "97f4817c-296b-4bc3-a967-b7eb336c039c",
+      "index": "products",
+      "cache_hit": false,
+      "took_ms": 2131
+    },
+    "cursor": {
+      "current": 1,
+      "next": null
+    }
+  },
+  "recorded_at": "2026-11-08T13:07:24.927Z"
+}

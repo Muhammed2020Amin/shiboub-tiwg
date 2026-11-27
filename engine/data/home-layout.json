@@ -1,0 +1,6 @@
+{
+  "_comment": "تخطيط الصفحة الرئيسية من المحرر — عند enabled يحل محل رد component/list. path بدون البادئة home. كما في محمّل المحرك.",
+  "updated_at": "2026-11-25T21:57:43.183Z",
+  "enabled": false,
+  "layout": null
+}

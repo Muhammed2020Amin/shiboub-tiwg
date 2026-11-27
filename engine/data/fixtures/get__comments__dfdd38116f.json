@@ -1,0 +1,188 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/comments",
+    "query": "ids%5B%5D=677709975&page=1&per_page=5&type=products",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": [
+      {
+        "id": 1506179296,
+        "rating": 0,
+        "content": "l;;;",
+        "status": "approved",
+        "created_at": {
+          "date": "2026-09-19 21:39:55.000000",
+          "timezone_type": 3,
+          "timezone": "Asia/Riyadh"
+        },
+        "replies": [],
+        "images": [],
+        "videos": [],
+        "text": "l;;;",
+        "type": "customer",
+        "avatar": "https://cdn.assets.salla.network/prod/stores/themes/default/assets/images/placeholder.png",
+        "name": "زائر",
+        "stars": 0,
+        "is_pending": false,
+        "has_order": false,
+        "likes_count": null,
+        "kind": "page",
+        "session_id": null,
+        "customer_id": null,
+        "city": null,
+        "date": 1789843195,
+        "can_update": false,
+        "product": {
+          "id": 677709975,
+          "name": "كرسي خشيي حسب الطلب  100",
+          "image": {
+            "url": "https://cdn.salla.sa/mQgZlG/c58e19d6-50f6-4e9e-8f80-e4435c900e22-500x500-68OSNCotToBnQGptBk56RfpHUF7FQ7JM4Ym87IIg.jpg",
+            "alt": "كرسي خشيي حسب الطلب  100"
+          },
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/كرسي-خشيي-حسب-الطلب-100/p677709975",
+          "sold_quantity": null,
+          "can_show_sold": false
+        },
+        "is_pinned": false,
+        "factor_reviews": []
+      },
+      {
+        "id": 1817697053,
+        "rating": 0,
+        "content": "Test Comment",
+        "status": "approved",
+        "created_at": {
+          "date": "2026-04-13 18:13:59.000000",
+          "timezone_type": 3,
+          "timezone": "Asia/Riyadh"
+        },
+        "replies": [],
+        "images": [],
+        "videos": [],
+        "text": "Test Comment",
+        "type": "customer",
+        "avatar": "https://cdn.assets.salla.network/prod/stores/themes/default/assets/images/avatar_male.png",
+        "name": "زائر ",
+        "stars": 0,
+        "is_pending": false,
+        "has_order": false,
+        "likes_count": null,
+        "kind": "page",
+        "session_id": null,
+        "customer_id": 1488961106,
+        "city": "الطائف",
+        "date": 1776093239,
+        "can_update": false,
+        "product": {
+          "id": 677709975,
+          "name": "كرسي خشيي حسب الطلب  100",
+          "image": {
+            "url": "https://cdn.salla.sa/mQgZlG/c58e19d6-50f6-4e9e-8f80-e4435c900e22-500x500-68OSNCotToBnQGptBk56RfpHUF7FQ7JM4Ym87IIg.jpg",
+            "alt": "كرسي خشيي حسب الطلب  100"
+          },
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/كرسي-خشيي-حسب-الطلب-100/p677709975",
+          "sold_quantity": null,
+          "can_show_sold": false
+        },
+        "is_pinned": false,
+        "factor_reviews": []
+      },
+      {
+        "id": 407144943,
+        "rating": 0,
+        "content": "Test",
+        "status": "approved",
+        "created_at": {
+          "date": "2026-04-13 18:09:15.000000",
+          "timezone_type": 3,
+          "timezone": "Asia/Riyadh"
+        },
+        "replies": [],
+        "images": [],
+        "videos": [],
+        "text": "Test",
+        "type": "customer",
+        "avatar": "https://cdn.assets.salla.network/prod/stores/themes/default/assets/images/avatar_male.png",
+        "name": "زائر ",
+        "stars": 0,
+        "is_pending": false,
+        "has_order": false,
+        "likes_count": 1,
+        "kind": "page",
+        "session_id": null,
+        "customer_id": 1488961106,
+        "city": "الطائف",
+        "date": 1776092955,
+        "can_update": false,
+        "product": {
+          "id": 677709975,
+          "name": "كرسي خشيي حسب الطلب  100",
+          "image": {
+            "url": "https://cdn.salla.sa/mQgZlG/c58e19d6-50f6-4e9e-8f80-e4435c900e22-500x500-68OSNCotToBnQGptBk56RfpHUF7FQ7JM4Ym87IIg.jpg",
+            "alt": "كرسي خشيي حسب الطلب  100"
+          },
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/كرسي-خشيي-حسب-الطلب-100/p677709975",
+          "sold_quantity": null,
+          "can_show_sold": false
+        },
+        "is_pinned": false,
+        "factor_reviews": []
+      },
+      {
+        "id": 1506453640,
+        "rating": 0,
+        "content": "جيد جداً",
+        "status": "approved",
+        "created_at": {
+          "date": "2026-01-07 11:54:14.000000",
+          "timezone_type": 3,
+          "timezone": "Asia/Riyadh"
+        },
+        "replies": [],
+        "images": [],
+        "videos": [],
+        "text": "جيد جداً",
+        "type": "customer",
+        "avatar": "https://cdn.assets.salla.network/prod/stores/themes/default/assets/images/placeholder.png",
+        "name": "زائر",
+        "stars": 0,
+        "is_pending": false,
+        "has_order": false,
+        "likes_count": null,
+        "kind": "page",
+        "session_id": null,
+        "customer_id": null,
+        "city": "Macca",
+        "date": 1767776054,
+        "can_update": false,
+        "product": {
+          "id": 677709975,
+          "name": "كرسي خشيي حسب الطلب  100",
+          "image": {
+            "url": "https://cdn.salla.sa/mQgZlG/c58e19d6-50f6-4e9e-8f80-e4435c900e22-500x500-68OSNCotToBnQGptBk56RfpHUF7FQ7JM4Ym87IIg.jpg",
+            "alt": "كرسي خشيي حسب الطلب  100"
+          },
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/كرسي-خشيي-حسب-الطلب-100/p677709975",
+          "sold_quantity": null,
+          "can_show_sold": false
+        },
+        "is_pinned": false,
+        "factor_reviews": []
+      }
+    ],
+    "pagination": {
+      "count": 4,
+      "total": 4,
+      "perPage": 5,
+      "currentPage": 1,
+      "totalPages": 1,
+      "links": {}
+    }
+  },
+  "recorded_at": "2026-11-05T00:23:21.232Z"
+}

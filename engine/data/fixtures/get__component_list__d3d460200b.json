@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/component/list",
+    "query": "show_in=pages",
+    "lang": "ar",
+    "scope": "[\"1510890315\",\"\",\"\",\"\",\"\",\"1658607655\",\"engine\"]"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": []
+  },
+  "recorded_at": "2026-11-26T23:52:16.764Z"
+}

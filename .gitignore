@@ -1,0 +1,42 @@
+# ── لا يُرفع أبداً: أسرار وبيانات اعتماد ─────────────────────────────
+engine/.secrets/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+git-credentials
+github-token*
+
+# ── التبعيات ومخرجات البناء ──────────────────────────────────────────
+node_modules/
+engine/node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# ── بيانات تشغيل محليّة متغيّرة (الصور/الحالة/النسخ الاحتياطية) ──────
+# fixtures/ تُرفع عمدًا — أصول المشروع لوضع mock.
+engine/data/theme-state.json
+engine/data/uploads/
+engine/data/fixtures.backup/
+
+# ── مخرجات الفحوص والسجلات ───────────────────────────────────────────
+coverage/
+*.log
+test-results/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# ── أنظمة ومحرّرات ───────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# ── أرشيفات عابرة ───────────────────────────────────────────────────
+*.tgz
+*.tar.gz
+*.zip

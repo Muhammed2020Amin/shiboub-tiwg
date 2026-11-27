@@ -1,0 +1,816 @@
+// محاكاة الزائر المحلية (نظير dev/server/simulation.mjs في Twig) — سلة · دخول · مفضلة · طلبات.
+//
+// المبدأ كما في Twig: لا كتابة صاعدة أبدًا. كل ما يخص الزائر يُحفظ محليًا في
+// dev/.secrets/simulation.json (0600) في كل الأوضاع (mock/live/record)؛ الكتالوج وحده يأتي
+// من البيانات (تجهيزات أو المتجر الحي).
+//
+// الهوية:
+//   ضيف  ← كوكي studio_sim (HttpOnly) يُنشأ عند أول طلب Store API من المتصفح؛ SSR يمرّره
+//          داخليًا في x-studio-sim (requestContext).
+//   عميل ← JWT محلي (HS256، sub = رقم الحساب، exp) — SDK يفكّه ويقارن sub بـ user.id، والمحرك
+//          يرسله Authorization: Bearer من كوكي token (يكتبه خادمنا عند التحقق لأن كوكي المحرك
+//          Secure ويسقط على http).
+//
+// الدخول: صفحة الحسابات المحلية (/__studio/accounts) تحل محل iframe ‏accounts.salla.com
+// (login.url) وتستدعي auth/{type}/send_verification ← verify ← register هنا. رمز التحقق: 1111.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { SECRETS_DIR, INTERNAL_API_BASE, PORT, loadStudioConfig } from '../config.mjs';
+import { allFixtures } from './fixtures.mjs';
+
+export const SIM_COOKIE = 'studio_sim';
+export const SIM_HEADER = 'x-studio-sim';
+export const OTP_CODE = process.env.STUDIO_OTP_CODE || '1111';
+export const COUPONS = { STUDIO10: { type: 'percentage', value: 10 }, FREESHIP: { type: 'free_shipping', value: 0 } };
+const FREE_SHIPPING_MIN = 300;
+const SHIPPING_COST = 25;
+const VAT = 0.15;
+const TOKEN_TTL_S = 30 * 24 * 3600;
+const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
+const MAX_SESSIONS = 2000;
+const MAX_LINES = 100;
+const SID_RE = /^[a-f0-9]{40}$/;
+
+const FILE = process.env.STUDIO_SIM_FILE || path.join(SECRETS_DIR, 'simulation.json');
+const empty = () => ({ version: 1, secret: crypto.randomBytes(32).toString('hex'), seq: 900000001, sessions: {}, carts: {}, accounts: {}, orders: {} });
+let db = load();
+function load() {
+  try {
+    const v = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    if (v?.version === 1 && v.secret) return { ...empty(), ...v };
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.warn('[sim] ملف المحاكاة تالف — يبدأ من جديد:', err.message);
+  }
+  return empty();
+}
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    fs.mkdirSync(path.dirname(FILE), { recursive: true, mode: 0o700 });
+    const tmp = `${FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(db), { mode: 0o600 });
+    fs.renameSync(tmp, FILE);
+  }, 50);
+  saveTimer.unref?.();
+}
+const listeners = new Set();
+export function onSimChange(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+function changed(kind, detail = {}) {
+  save();
+  for (const fn of listeners) {
+    try {
+      fn({ kind, ...detail });
+    } catch {}
+  }
+}
+
+const fail = (status, message, extra = {}) => {
+  throw Object.assign(new Error(message), { statusCode: status, extra });
+};
+const clean = (v, max = 160) => String(v ?? '').trim().slice(0, max);
+const storeIdNum = () => Number(loadStudioConfig().storeId);
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+// ───────────────────────── JWT محلي ─────────────────────────
+const b64u = (buf) => Buffer.from(buf).toString('base64url');
+function signToken(accountId) {
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64u(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const body = b64u(JSON.stringify({ iss: 'shiboub-studio', sub: String(accountId), store_id: storeIdNum(), iat: now, exp: now + TOKEN_TTL_S, sim: true }));
+  const sig = crypto.createHmac('sha256', db.secret).update(`${head}.${body}`).digest('base64url');
+  return `${head}.${body}.${sig}`;
+}
+function verifyToken(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return null;
+  const expect = crypto.createHmac('sha256', db.secret).update(`${parts[0]}.${parts[1]}`).digest();
+  const got = Buffer.from(parts[2], 'base64url');
+  if (got.length !== expect.length || !crypto.timingSafeEqual(got, expect)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    if (!p.exp || p.exp < Date.now() / 1000) return null;
+    return db.accounts[p.sub] ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+// ───────────────────────── الهوية ─────────────────────────
+function parseCookies(header) {
+  const out = {};
+  for (const part of String(header || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+export function simIdFromCookie(cookieHeader) {
+  const sid = parseCookies(cookieHeader)[SIM_COOKIE];
+  return SID_RE.test(sid || '') ? sid : null;
+}
+const isHttps = (req) => req.headers['x-forwarded-proto'] === 'https' || /^https:/i.test(String(req.headers.origin || req.headers.referer || ''));
+
+/** هوية الطلب: { sid, session, account, setCookies[] } — تُنشئ جلسة ضيف للمتصفح عند الحاجة. */
+function identify(req, { create = true } = {}) {
+  const setCookies = [];
+  const auth = String(req.headers.authorization || '');
+  const claims = auth.startsWith('Bearer ') ? verifyToken(auth.slice(7).trim()) : null;
+  const account = claims ? db.accounts[claims.sub] : null;
+  let sid = (typeof req.headers[SIM_HEADER] === 'string' && SID_RE.test(req.headers[SIM_HEADER]) && req.headers[SIM_HEADER]) || simIdFromCookie(req.headers.cookie);
+  let session = sid ? db.sessions[sid] : null;
+  if (!session && create) {
+    pruneSessions();
+    sid = crypto.randomBytes(20).toString('hex');
+    session = db.sessions[sid] = { created: Date.now(), touched: Date.now(), cartId: null };
+    setCookies.push(`${SIM_COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL_MS / 1000}${isHttps(req) ? '; Secure' : ''}`);
+    save();
+  }
+  if (session) session.touched = Date.now();
+  return { sid, session, account, claims, setCookies };
+}
+function pruneSessions() {
+  const now = Date.now();
+  for (const [id, s] of Object.entries(db.sessions)) if (now - s.touched > SESSION_TTL_MS) delete db.sessions[id];
+  const ids = Object.keys(db.sessions);
+  if (ids.length >= MAX_SESSIONS) {
+    ids.sort((a, b) => db.sessions[a].touched - db.sessions[b].touched);
+    for (const id of ids.slice(0, ids.length - MAX_SESSIONS + 1)) delete db.sessions[id];
+  }
+}
+function tokenCookie(req, token) {
+  // نفس اسم كوكي المحرك (AUTH_TOKEN_COOKIE_NAME) — بلا HttpOnly لأن المحرك يقرؤه من document.cookie أيضًا.
+  return token
+    ? `token=${token}; Path=/; SameSite=Lax; Max-Age=${TOKEN_TTL_S}${isHttps(req) ? '; Secure' : ''}`
+    : 'token=; Path=/; SameSite=Lax; Max-Age=0';
+}
+
+// ───────────────────────── ذاكرة المنتجات (الكتالوج من الردود نفسها) ─────────────────────────
+const productMemory = new Map(); // `${lang}:${id}` | `*:${id}` → product
+const looksLikeProduct = (p) => p && typeof p === 'object' && p.id != null && typeof p.name === 'string' && ('price' in p || 'sale_price' in p);
+/** يُستدعى لكل رد GET يمر عبر الـ Store API: يتذكر المنتجات لتسعير السلة والمفضلة. */
+export function rememberProducts(lang, apiPath, body) {
+  const d = body?.data;
+  const rows = Array.isArray(d) ? d : looksLikeProduct(d) ? [d] : [];
+  for (const p of rows) {
+    if (!looksLikeProduct(p)) continue;
+    const prev = productMemory.get(`${lang}:${p.id}`);
+    // تفاصيل المنتج أغنى من صف القائمة — لا نستبدلها بصف أفقر.
+    if (prev && prev.__details && !/\/details$/.test(apiPath)) continue;
+    const entry = /\/details$/.test(apiPath) ? { ...p, __details: true } : p;
+    productMemory.set(`${lang}:${p.id}`, entry);
+    productMemory.set(`*:${p.id}`, entry);
+  }
+}
+// عند أول إخفاق: نقرأ كل ردود GET المحفوظة (fixtures) مرة واحدة — المنتج قد يكون في قائمة فقط.
+let warmedAt = 0;
+function warmFromFixtures() {
+  if (Date.now() - warmedAt < 30_000) return;
+  warmedAt = Date.now();
+  for (const fx of allFixtures()) if (fx.request?.method === 'GET' && fx.status < 400) rememberProducts(fx.request.lang || 'ar', fx.request.path || '', fx.body);
+}
+async function getProduct(id, lang) {
+  let hit = productMemory.get(`${lang}:${id}`) || productMemory.get(`*:${id}`);
+  if (hit) return hit;
+  warmFromFixtures();
+  hit = productMemory.get(`${lang}:${id}`) || productMemory.get(`*:${id}`);
+  if (hit) return hit;
+  try {
+    const r = await fetch(`${INTERNAL_API_BASE}/products/${encodeURIComponent(id)}/details`, { headers: { 'accept-language': lang, lang } });
+    if (r.ok) {
+      const j = await r.json();
+      if (looksLikeProduct(j?.data)) return j.data;
+    }
+  } catch {}
+  return productMemory.get(`*:${id}`) || null;
+}
+const amountOf = (v) => (typeof v === 'object' && v ? Number(v.amount) : Number(v)) || 0;
+// سعر البيع: sale_price صالح فقط إن كان > 0 وأقل من السعر (سلة ترسل 0 حين لا تخفيض).
+const priceOf = (p) => {
+  const base = amountOf(p?.price);
+  const sale = amountOf(p?.sale_price);
+  return round2(sale > 0 && (!base || sale < base || p?.is_on_sale) ? sale : base);
+};
+const regularOf = (p) => {
+  const reg = amountOf(p?.regular_price);
+  return round2(Math.max(reg, amountOf(p?.price), priceOf(p)));
+};
+const imageOf = (p) => p?.image?.url || (typeof p?.image === 'string' ? p.image : '') || p?.images?.[0]?.url || p?.thumbnail || '';
+// quantity = -1 أو null ← غير محدود في سلة.
+const stockOf = (p) => (p?.is_available === false || p?.is_out_of_stock ? 0 : p?.unlimited_quantity || p?.quantity == null || Number(p.quantity) < 0 ? 99 : Math.min(99, Number(p.quantity) || 0));
+const maxQtyOf = (p) => Math.min(stockOf(p), Number(p?.max_quantity) > 0 ? Number(p.max_quantity) : 99);
+
+// ───────────────────────── السلة ─────────────────────────
+function newCartId() {
+  // معرّف رقمي بطول معرّفات سلة (19 رقمًا) — SDK يخزّنه نصًا.
+  return (3264000000000000000n + BigInt(`0x${crypto.randomBytes(7).toString('hex')}`) % 99999999999999n).toString();
+}
+function ownerCart(ident) {
+  if (ident.account) {
+    const a = ident.account;
+    if (!a.cartId || !db.carts[a.cartId]) {
+      a.cartId = newCartId();
+      db.carts[a.cartId] = { id: a.cartId, owner: { account: a.id }, items: [], coupon: null, created: Date.now() };
+      save();
+    }
+    return db.carts[a.cartId];
+  }
+  if (!ident.session) fail(401, 'No visitor session');
+  const s = ident.session;
+  if (!s.cartId || !db.carts[s.cartId]) {
+    s.cartId = newCartId();
+    db.carts[s.cartId] = { id: s.cartId, owner: { session: ident.sid }, items: [], coupon: null, created: Date.now() };
+    save();
+  }
+  return db.carts[s.cartId];
+}
+function cartById(id, ident) {
+  const c = db.carts[String(id)];
+  // سلة غير موجودة أو لغير صاحب الطلب ← 404 cart_not_found (SDK يعيد ضبط السلة ويطلب latest كما في سلة).
+  const mine = c && ident && ((c.owner.account && ident.account && String(c.owner.account) === String(ident.account.id)) || (c.owner.session && c.owner.session === ident.sid));
+  if (!c || (ident && !mine)) fail(404, 'Cart not available', { code: 'cart_not_found' });
+  return c;
+}
+/** طلب SSR داخلي بلا هوية (127.0.0.1 بلا كوكي محاكاة): لا ننشئ جلسة لكل صفحة. */
+const isBareInternal = (req) => String(req.headers.host || '') === `127.0.0.1:${PORT}` && !req.headers['x-forwarded-host'] && !req.headers[SIM_HEADER];
+const anonymous = (ident) => !ident.account && !ident.session;
+function emptyCartView() {
+  return { id: null, user_id: null, store_id: storeIdNum(), count: 0, sub_total: 0, total_discount: 0, discount: 0, coupon: null, total: 0, tax_amount: 0, real_shipping_cost: 0, has_shipping: false, is_require_shipping: false, items: [], options: [], service_fees: [], simulation: true };
+}
+
+async function cartView(cart, lang, { withItems = true } = {}) {
+  const lines = [];
+  for (const row of cart.items) {
+    const p = await getProduct(row.product_id, lang);
+    const unit = p ? priceOf(p) : row.unit ?? 0;
+    const regular = p ? regularOf(p) : unit;
+    lines.push({
+      id: String(row.id),
+      product_id: Number(row.product_id),
+      product_name: p?.name || row.name || `#${row.product_id}`,
+      product_image: p ? imageOf(p) : row.image || '',
+      url: p?.url || `/p${row.product_id}`,
+      quantity: row.quantity,
+      max_quantity: p ? maxQtyOf(p) : 99,
+      type: p?.type || 'product',
+      price: unit,
+      product_price: unit,
+      original_price: regular,
+      total: round2(unit * row.quantity),
+      total_special_price: round2(unit * row.quantity),
+      is_available: p ? p.is_available !== false && row.quantity <= stockOf(p) : false,
+      is_hidden_quantity: false,
+      is_on_sale: regular > unit,
+      has_discount: regular > unit,
+      can_add_note: p?.can_add_note ?? true,
+      can_upload_file: false,
+      notes: row.notes || '',
+      options: row.options || [],
+      attachments: [],
+      detailed_offers: [],
+      offer: null,
+      requires_shipping: p?.is_require_shipping !== false,
+    });
+  }
+  const subTotal = round2(lines.reduce((s, l) => s + l.total, 0));
+  const coupon = cart.coupon && COUPONS[cart.coupon] ? cart.coupon : null;
+  const discount = coupon && COUPONS[coupon].type === 'percentage' ? round2((subTotal * COUPONS[coupon].value) / 100) : 0;
+  const needsShipping = lines.some((l) => l.requires_shipping);
+  const freeShip = subTotal >= FREE_SHIPPING_MIN || (coupon && COUPONS[coupon].type === 'free_shipping');
+  const shipping = needsShipping && lines.length && !freeShip ? SHIPPING_COST : 0;
+  const total = round2(subTotal - discount + shipping);
+  const count = lines.reduce((s, l) => s + l.quantity, 0);
+  for (const l of lines) delete l.requires_shipping;
+  const view = {
+    id: cart.id,
+    user_id: cart.owner.account ? Number(cart.owner.account) : null,
+    store_id: storeIdNum(),
+    count,
+    sub_total: subTotal,
+    total_discount: discount,
+    discount,
+    coupon,
+    total,
+    tax_amount: round2(total - total / (1 + VAT)),
+    real_shipping_cost: shipping,
+    has_shipping: shipping > 0,
+    is_require_shipping: needsShipping,
+    free_shipping_bar: { minimum_amount: FREE_SHIPPING_MIN, has_free_shipping: subTotal >= FREE_SHIPPING_MIN, percent: Math.min(100, Math.round((subTotal / FREE_SHIPPING_MIN) * 100)), remaining: round2(Math.max(0, FREE_SHIPPING_MIN - subTotal)) },
+    options: [],
+    options_total: 0,
+    service_fees: [],
+    loyalty: { prize: null, customer_points: null },
+    gift: { enabled: false, text: '', type: 'digital' },
+    should_refresh: false,
+    simulation: true,
+  };
+  if (withItems) view.items = lines;
+  return view;
+}
+
+async function addToCart(cart, productId, { quantity = 1, notes, options } = {}, lang) {
+  const p = await getProduct(productId, lang);
+  if (!p) fail(404, 'المنتج غير موجود في بيانات المتجر');
+  if (stockOf(p) < 1) fail(422, 'هذا المنتج غير متوفر حاليًا');
+  const q = Math.max(1, Math.floor(Number(quantity) || 1));
+  const line = cart.items.find((r) => String(r.product_id) === String(productId) && JSON.stringify(r.options || []) === JSON.stringify(options || []));
+  const nextQty = (line?.quantity || 0) + q;
+  if (nextQty > maxQtyOf(p)) fail(422, `الحد الأقصى المتاح ${maxQtyOf(p)}`);
+  if (line) {
+    line.quantity = nextQty;
+    if (notes != null) line.notes = clean(notes, 500);
+  } else {
+    if (cart.items.length >= MAX_LINES) fail(422, 'تجاوزت عدد بنود السلة');
+    cart.items.push({ id: Date.now() * 10 + crypto.randomInt(10), product_id: Number(productId) || String(productId), quantity: q, notes: clean(notes, 500), options: Array.isArray(options) ? options : [], name: p.name, image: imageOf(p), unit: priceOf(p) });
+  }
+  cart.updated = Date.now();
+}
+
+// ───────────────────────── الحسابات ─────────────────────────
+function findAccount({ phone, country_code, email }) {
+  return Object.values(db.accounts).find((a) => (email && a.email === email) || (phone && a.phone?.number === phone && (a.phone?.country || 'SA') === (country_code || 'SA')));
+}
+function userPayload(a) {
+  return {
+    id: a.id,
+    type: 'user',
+    first_name: a.first_name,
+    last_name: a.last_name,
+    email: a.email || null,
+    mobile: a.phone ? `${a.phone.code}${a.phone.number}` : null,
+    phone: a.phone ? { code: a.phone.code, number: a.phone.number, country: a.phone.country } : null,
+    avatar: 'https://cdn.assets.salla.network/prod/stores/themes/default/assets/images/avatar_male.png',
+    country_code: a.phone?.country || 'SA',
+    gender: a.gender || '',
+    birthday: a.birthday || null,
+    language: a.language || 'ar',
+    currency: 'SAR',
+    is_notifiable: true,
+    is_hidden_name: false,
+    pending_orders: (a.orders || []).filter((id) => db.orders[id]?.status?.slug === 'under_review').length,
+    created_at: Math.floor((a.created || Date.now()) / 1000),
+    preferences: {},
+    social_accounts: [],
+  };
+}
+/** قيمة user لـ store/settings (Salla.config.user) — نفس شكل رد المتجر للضيف لكن لعميل. */
+export function configUser(a, base = {}) {
+  const u = userPayload(a);
+  return { ...base, id: u.id, type: 'user', email: u.email, mobile: u.mobile, first_name: u.first_name, last_name: u.last_name, avatar: u.avatar, language_code: base.language_code || u.language, currency_code: base.currency_code || 'SAR', country_code: u.country_code, is_notifiable: true, is_hidden_name: false, can_comment: true };
+}
+function phoneFrom(body) {
+  const number = clean(body.phone ?? body.mobile, 20).replace(/\D/g, '').replace(/^0+/, '');
+  const country = clean(body.country_code || 'SA', 4).toUpperCase();
+  // تنبيه: body.code هو رمز التحقق (OTP) وليس مفتاح الدولة.
+  const code = clean(body.country_key || body.phone_code || (country === 'SA' ? '+966' : ''), 6) || '+966';
+  return number ? { number, country, code: code.startsWith('+') ? code : `+${code}` } : null;
+}
+
+// ───────────────────────── الطلبات ─────────────────────────
+const money = (amount) => ({ amount: round2(amount), currency: 'SAR' });
+const orderDate = (ms) => ({ date: new Date(ms).toISOString().replace('T', ' ').slice(0, 19) + '.000000', timezone_type: 3, timezone: 'Asia/Riyadh' });
+export async function placeOrder(ident, { address = {}, payment = 'cod', lang = 'ar', origin = '' } = {}) {
+  const a = ident.account;
+  if (!a) fail(401, 'سجّل الدخول لإتمام الطلب (محاكاة)');
+  const cart = ownerCart(ident);
+  if (!cart.items.length) fail(422, 'السلة فارغة');
+  if (!['cod', 'bank', 'card'].includes(payment)) fail(422, 'طريقة دفع غير معروفة');
+  const city = clean(address.city, 80);
+  const street = clean(address.street, 240);
+  if (!city || !street) fail(422, 'المدينة والعنوان مطلوبان');
+  const view = await cartView(cart, lang);
+  for (const l of view.items) if (!l.is_available) fail(422, `«${l.product_name}» غير متوفر بالكمية المطلوبة`);
+  const id = db.seq++;
+  const now = Date.now();
+  const order = {
+    id,
+    reference_id: 10000 + (id % 90000),
+    references: { checkout: null },
+    type: 'order',
+    features: { shippable: view.is_require_shipping, digitalable: false, multiple_shipments_supported: false, show_weight: false, is_read: true },
+    actions: { cancellable: true, reorderable: true, payable: false, rateable: false, invoice_printable: false },
+    customer: { id: a.id, first_name: a.first_name, last_name: a.last_name, name: `${a.first_name} ${a.last_name}`.trim(), mobile: a.phone?.number, mobile_code: a.phone?.code, email: a.email, country: 'السعودية', country_code: a.phone?.country || 'SA', city, currency: 'SAR' },
+    receiver: { name: `${a.first_name} ${a.last_name}`.trim(), phone: a.phone ? `${a.phone.code}${a.phone.number}` : '', email: a.email || '' },
+    amounts: {
+      sub_total: money(view.sub_total),
+      shipping_cost: money(view.real_shipping_cost),
+      cash_on_delivery: money(0),
+      tax: { percent: String(VAT * 100), amount: money(view.tax_amount) },
+      discounts: view.discount ? [{ title: view.coupon, code: view.coupon, discount: money(view.discount) }] : [],
+      total: money(view.total),
+    },
+    exchange_rate: { base_currency: 'SAR', exchange_currency: 'SAR', rate: '1.00000000' },
+    currency: 'SAR',
+    urls: { customer: `${origin}/${lang}/account/orders/${id}`, rating: null, checkout: null, tracking: [], digital_content: null },
+    status: { id: 566146469, name: lang === 'en' ? 'Under review (simulation)' : 'بإنتظار المراجعة (محاكاة)', slug: 'under_review', color: '#3b82f6', icon: 'sicon-time' },
+    weight: null,
+    tags: ['simulation'],
+    payment: { status: payment === 'cod' ? 'pending' : 'paid', method: payment, reference_id: null, accepted_methods: ['cod', 'bank', 'card'] },
+    source: { type: 'store', value: null, device: 'desktop', 'user-agent': 'shiboub-studio', utm_source: '', utm_campaign: '', utm_medium: '', utm_term: '', utm_content: '', ip: null },
+    created_at: orderDate(now),
+    items: view.items.map((l, i) => ({
+      id: id * 100 + i,
+      type: l.type,
+      name: l.product_name,
+      image: l.product_image,
+      thumbnail: l.product_image,
+      product_thumbnail: l.product_image,
+      quantity: l.quantity,
+      amounts: { amount: money(l.price), original_price: money(l.original_price), total: money(l.total), tax: { percent: String(VAT * 100), amount: money(l.total - l.total / (1 + VAT)) } },
+      product: { id: l.product_id, url: l.url, type: l.type },
+      notes: l.notes,
+      options: l.options,
+      attachments: [],
+    })),
+    shipping: view.is_require_shipping ? { id: 1, name: lang === 'en' ? 'Standard shipping (simulation)' : 'شحن عادي (محاكاة)', cost: money(view.real_shipping_cost), recipient: { name: `${a.first_name} ${a.last_name}`.trim(), address: `${city} — ${street}` } } : undefined,
+    shipments: [],
+    ratings: [],
+    email_sent: false,
+    instructions: lang === 'en' ? 'This is a local simulated order — nothing was sent to Salla.' : 'طلب محاكاة محلي — لم يُرسل شيء إلى سلة.',
+    simulation: true,
+  };
+  db.orders[id] = order;
+  a.orders = [id, ...(a.orders || [])].slice(0, 200);
+  cart.items = [];
+  cart.coupon = null;
+  changed('order', { id });
+  return order;
+}
+// شكل Twig للطلب (ما تعيده سلة لـ orders/{id} دون s-theme-type): مبالغ رقمية + عناصر بصيغة المكوّنات.
+const twigOrder = (o) => ({
+  id: o.id,
+  reference_id: o.reference_id,
+  status: o.status,
+  currency: o.currency,
+  created_at: o.created_at,
+  sub_total: o.amounts.sub_total.amount,
+  shipping_cost: o.amounts.shipping_cost.amount || null,
+  cash_on_delivery: o.amounts.cash_on_delivery.amount || null,
+  tax: { percent: Number(o.amounts.tax.percent), amount: o.amounts.tax.amount.amount },
+  discounts: o.amounts.discounts.length ? o.amounts.discounts.map((d) => ({ title: d.title, name: d.title, discount: d.discount.amount })) : null,
+  total: o.amounts.total.amount,
+  options: [],
+  options_total: 0,
+  items: o.items.map((it) => ({
+    id: it.id,
+    name: it.name,
+    quantity: it.quantity,
+    price: it.amounts.amount.amount,
+    total: it.amounts.total.amount,
+    currency: o.currency,
+    image: it.image,
+    url: it.product.url,
+    product: { id: it.product.id, url: it.product.url, type: it.product.type, image: { url: it.image } },
+    options: it.options || [],
+    files: [],
+    notes: it.notes || '',
+  })),
+  links: {},
+  is_pickable: false,
+  can_rate: false,
+  rating: [],
+  simulation: true,
+});
+const listItem = (o) => {
+  const { customer, receiver, urls, tags, payment, source, shipping, shipments, ratings, instructions, email_sent, ...rest } = o;
+  return rest;
+};
+
+// ───────────────────────── قراءة الجسم ─────────────────────────
+async function readBodyObject(req, raw) {
+  if (!raw?.length) return {};
+  const ct = String(req.headers['content-type'] || '');
+  try {
+    if (ct.includes('application/json')) return JSON.parse(raw.toString('utf8')) || {};
+    if (ct.includes('multipart/form-data') || ct.includes('application/x-www-form-urlencoded')) {
+      const fd = await new Response(raw, { headers: { 'content-type': ct } }).formData();
+      const out = {};
+      for (const [k, v] of fd.entries()) {
+        if (typeof v !== 'string') continue;
+        const m = /^([^[]+)\[(.*)\]$/.exec(k);
+        if (m) {
+          out[m[1]] ??= {};
+          if (typeof out[m[1]] === 'object') out[m[1]][m[2] || Object.keys(out[m[1]]).length] = v;
+        } else out[k] = v;
+      }
+      return out;
+    }
+    return JSON.parse(raw.toString('utf8'));
+  } catch {
+    return {};
+  }
+}
+
+// ───────────────────────── المسارات ─────────────────────────
+const ok = (data, extra = {}) => ({ status: 200, body: { status: 200, success: true, data, ...extra } });
+const routes = [];
+const route = (method, re, fn, opts = {}) => routes.push({ method, re, fn, ...opts });
+
+// السلة
+route('GET', /^\/cart\/latest$/, async ({ ident, lang }) => anonymous(ident) ? ok({ cart: emptyCartView(), googleTags: [] }) : ok({ cart: await cartView(ownerCart(ident), lang, { withItems: false }), googleTags: [] }));
+route('GET', /^\/cart\/(\d+)$/, async ({ m, lang, ident }) => ok({ cart: await cartView(cartById(m[1], ident), lang), googleTags: [] }));
+route('POST', /^\/cart\/(\d+)\/item\/([^/]+)\/(?:add|quick-add)$/, async ({ m, body, lang, ident }) => {
+  const cart = cartById(m[1], ident);
+  await addToCart(cart, m[2], { quantity: body.quantity ?? 1, notes: body.notes, options: body.options ? Object.entries(body.options).map(([id, value]) => ({ id: Number(id) || id, value })) : [] }, lang);
+  changed('cart', { cartId: cart.id });
+  return ok({ cart: await cartView(cart, lang), googleTags: [] });
+});
+route('POST', /^\/cart\/(\d+)\/item\/([^/]+)$/, async ({ m, body, lang, ident }) => {
+  const cart = cartById(m[1], ident);
+  const line = cart.items.find((r) => String(r.id) === m[2]);
+  if (!line) fail(404, 'البند غير موجود في السلة');
+  const q = Math.floor(Number(body.quantity));
+  if (!Number.isFinite(q)) fail(422, 'كمية غير صالحة');
+  if (q <= 0) cart.items = cart.items.filter((r) => r !== line);
+  else {
+    const p = await getProduct(line.product_id, lang);
+    if (p && q > maxQtyOf(p)) fail(422, `الحد الأقصى المتاح ${maxQtyOf(p)}`);
+    line.quantity = q;
+  }
+  if (body.notes != null) line.notes = clean(body.notes, 500);
+  changed('cart', { cartId: cart.id });
+  return ok({ cart: await cartView(cart, lang), googleTags: [] });
+});
+route('DELETE', /^\/cart\/(\d+)\/item\/([^/]+)$/, async ({ m, lang, ident }) => {
+  const cart = cartById(m[1], ident);
+  cart.items = cart.items.filter((r) => String(r.id) !== m[2]);
+  changed('cart', { cartId: cart.id });
+  return ok({ cart: await cartView(cart, lang), googleTags: [] });
+});
+route('POST', /^\/cart\/(\d+)\/coupon$/, async ({ m, body, lang, ident }) => {
+  const cart = cartById(m[1], ident);
+  const code = clean(body.coupon || body.code, 40).toUpperCase();
+  if (!COUPONS[code]) fail(422, `كوبون غير صالح — للتجربة: ${Object.keys(COUPONS).join(' أو ')}`, { fields: { coupon: ['كوبون غير صالح'] } });
+  cart.coupon = code;
+  changed('cart', { cartId: cart.id });
+  return ok({ cart: await cartView(cart, lang), googleTags: [] });
+});
+const dropCoupon = async ({ m, lang, ident }) => {
+  const cart = cartById(m[1], ident);
+  cart.coupon = null;
+  changed('cart', { cartId: cart.id });
+  return ok({ cart: await cartView(cart, lang), googleTags: [] });
+};
+route('PUT', /^\/cart\/(\d+)\/coupon$/, dropCoupon);
+route('DELETE', /^\/cart\/(\d+)\/coupon(?:\/[^/]+)?$/, dropCoupon);
+route('GET', /^\/cart\/(\d+)\/status$/, async ({ m, ident, origin, lang }) => {
+  const cart = cartById(m[1], ident);
+  if (!ident.account) return ok({ active: true, next_step: { to: 'login' } });
+  if (!cart.items.length) return ok({ active: true, next_step: { to: 'refresh' } });
+  return ok({ active: true, next_step: { to: 'checkout', url: `${origin}/__studio/checkout?cart=${cart.id}&lang=${lang}` } });
+});
+function mergeGuestCart(ident, account) {
+  const guest = ident.session?.cartId ? db.carts[ident.session.cartId] : null;
+  if (!guest || guest.owner.account || !guest.items.length) return;
+  const current = account.cartId ? db.carts[account.cartId] : null;
+  if (!current || !current.items.length) {
+    // الحساب بلا سلة فعلية: تنتقل ملكية سلة الضيف نفسها (يبقى المعرّف المخزَّن في SDK صالحًا).
+    if (current) delete db.carts[current.id];
+    guest.owner = { account: account.id };
+    account.cartId = guest.id;
+    ident.session.cartId = null;
+    changed('cart', { cartId: guest.id });
+    return;
+  }
+  const mine = current;
+  for (const row of guest.items) {
+    const same = mine.items.find((r) => String(r.product_id) === String(row.product_id) && JSON.stringify(r.options || []) === JSON.stringify(row.options || []));
+    if (same) same.quantity = Math.min(99, same.quantity + row.quantity);
+    else mine.items.push(row);
+  }
+  if (!mine.coupon && guest.coupon) mine.coupon = guest.coupon;
+  guest.items = [];
+  ident.session.cartId = null;
+  changed('cart', { cartId: mine.id });
+}
+route('POST', /^\/cart\/(\d+)\/assign$/, async ({ m, ident, lang }) => {
+  // دمج سلة الضيف في سلة الحساب بعد الدخول (assign?merge=1).
+  if (!ident.account) fail(401, 'Unauthenticated');
+  const guest = db.carts[m[1]];
+  const mine = ownerCart(ident);
+  if (guest && guest !== mine && !guest.owner.account) {
+    // نفس قاعدة mergeGuestCart: البند نفسه = المنتج نفسه بالخيارات نفسها (لون/مقاس مختلف = بند مستقل).
+    for (const row of guest.items) {
+      const same = mine.items.find((r) => String(r.product_id) === String(row.product_id) && JSON.stringify(r.options || []) === JSON.stringify(row.options || []));
+      if (same) same.quantity = Math.min(99, same.quantity + row.quantity);
+      else mine.items.push(row);
+    }
+    guest.items = [];
+    if (ident.session) ident.session.cartId = null;
+  }
+  changed('cart', { cartId: mine.id });
+  return ok({ cart_id: mine.id, cart: await cartView(mine, lang, { withItems: false }) });
+});
+route('GET', /^\/offers\/cart\/[^/]+$/, async () => ok([]));
+// نقاط الولاء (PointBalanceResponse: balance في المستوى الأعلى) — العميل فقط، كسلة.
+route('GET', /^\/balance\/points$/, async ({ ident }) => {
+  if (!ident.account) fail(400, 'token_not_provided');
+  return { status: 200, body: { status: 200, success: true, data: [], balance: 0, cursor: { current: 1, previous: null, next: null, count: 0 } } };
+});
+// كوبونات الطلب القادم في صفحة الشكر (salla-next-order-coupon) — لا كوبونات في المحاكاة.
+route('GET', /^\/coupons$/, async () => ok([]));
+route('GET', /^\/carts\/bought-together$/, async () => ok([]));
+
+// الدخول
+route('POST', /^\/auth\/(mobile|email)\/send_verification$/, async ({ m, body }) => {
+  if (m[1] === 'mobile' && !phoneFrom(body)) fail(422, 'رقم الجوال مطلوب', { fields: { phone: ['رقم الجوال مطلوب'] } });
+  if (m[1] === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(body.email))) fail(422, 'بريد غير صالح', { fields: { email: ['بريد غير صالح'] } });
+  return ok({ message: `أُرسل رمز التحقق (محاكاة: ${OTP_CODE})`, simulation_code: OTP_CODE });
+});
+route('POST', /^\/auth\/resend_verification$/, async () => ok({ message: `أُعيد الإرسال (محاكاة: ${OTP_CODE})` }));
+route('POST', /^\/auth\/(mobile|email)\/verify$/, async ({ m, body, req, ident }) => {
+  if (clean(body.code, 8) !== OTP_CODE) fail(422, 'رمز التحقق غير صحيح', { fields: { code: ['رمز التحقق غير صحيح'] } });
+  const phone = m[1] === 'mobile' ? phoneFrom(body) : null;
+  const email = m[1] === 'email' ? clean(body.email).toLowerCase() : null;
+  const account = findAccount({ phone: phone?.number, country_code: phone?.country, email });
+  if (!account) return ok({ case: 'new_customer', verification: { type: m[1] }, phone, email });
+  return authenticated(account, req, ident, m[1]);
+});
+route('POST', /^\/auth\/register$/, async ({ body, req, ident }) => {
+  if (body.code != null && clean(body.code, 8) !== OTP_CODE) fail(422, 'رمز التحقق غير صحيح');
+  const phone = phoneFrom(body);
+  const email = clean(body.email).toLowerCase() || null;
+  const first = clean(body.first_name, 60);
+  const last = clean(body.last_name, 60);
+  if (!first) fail(422, 'الاسم الأول مطلوب', { fields: { first_name: ['مطلوب'] } });
+  if (!phone && !email) fail(422, 'الجوال أو البريد مطلوب');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(422, 'بريد غير صالح', { fields: { email: ['بريد غير صالح'] } });
+  if (findAccount({ phone: phone?.number, country_code: phone?.country, email })) fail(409, 'يوجد حساب بهذه البيانات — سجّل الدخول');
+  const id = String(db.seq++);
+  const account = (db.accounts[id] = { id: Number(id), first_name: first, last_name: last, email, phone, language: 'ar', created: Date.now(), wishlist: [], orders: [], cartId: null });
+  changed('account', { id });
+  return authenticated(account, req, ident, phone ? 'mobile' : 'email');
+});
+function authenticated(account, req, ident, type) {
+  const token = signToken(account.id);
+  // دمج سلة الضيف في سلة الحساب فورًا (سلة تفعل ذلك بالجلسة)؛ ‏SDK يستدعي بعدها cart/{id}/assign
+  // فيجد سلة الضيف فارغة — العملية متساوية الأثر.
+  mergeGuestCart(ident, account);
+  return { ...ok({ case: 'authenticated', token, verification: { type }, user: userPayload(account) }), cookies: [tokenCookie(req, token)] };
+}
+route('GET', /^\/auth\/user$/, async ({ ident }) => {
+  if (!ident.account) fail(401, 'Unauthenticated');
+  return ok(userPayload(ident.account));
+});
+route('POST', /^\/auth\/refresh$/, async ({ ident, req }) => {
+  if (!ident.account) fail(401, 'Unauthenticated');
+  const token = signToken(ident.account.id);
+  return { ...ok({ token }), cookies: [tokenCookie(req, token)] };
+});
+route('POST', /^\/auth\/logout$/, async ({ req }) => ({ ...ok({ message: 'logged out' }), cookies: [tokenCookie(req, null)] }));
+route('POST', /^\/profile\/(?:update|settings|contacts\/update)$/, async ({ ident, body }) => {
+  if (!ident.account) fail(401, 'Unauthenticated');
+  const a = ident.account;
+  for (const k of ['first_name', 'last_name', 'gender', 'birthday']) if (body[k] != null) a[k] = clean(body[k], 60);
+  if (body.email != null) a.email = clean(body.email).toLowerCase() || a.email;
+  if (body.language) a.language = clean(body.language, 2);
+  changed('account', { id: a.id });
+  return ok(userPayload(a));
+});
+route('GET', /^\/profile\/notifications\/unread$/, async () => ok({ count: 0 }));
+
+// المفضلة
+route('GET', /^\/products\/favorites$/, async ({ ident }) => {
+  if (!ident.account) fail(401, 'Unauthenticated');
+  return ok((ident.account.wishlist || []).map((id) => ({ id: Number(id) || id })));
+});
+route('POST', /^\/products\/favorites\/([^/]+)$/, async ({ m, ident, lang }) => {
+  if (!ident.account) fail(401, 'يجب تسجيل الدخول أولًا');
+  if (!(await getProduct(m[1], lang))) fail(404, 'المنتج غير موجود');
+  const id = Number(m[1]) || m[1];
+  ident.account.wishlist = [id, ...(ident.account.wishlist || []).filter((x) => String(x) !== String(id))].slice(0, 500);
+  changed('wishlist', { id: ident.account.id });
+  return ok({ message: 'أُضيف للمفضلة', id });
+});
+route('DELETE', /^\/products\/favorites\/([^/]+)$/, async ({ m, ident }) => {
+  if (!ident.account) fail(401, 'يجب تسجيل الدخول أولًا');
+  ident.account.wishlist = (ident.account.wishlist || []).filter((x) => String(x) !== String(m[1]));
+  changed('wishlist', { id: ident.account.id });
+  return ok({ message: 'أُزيل من المفضلة' });
+});
+route(
+  'GET',
+  /^\/products$/,
+  async ({ ident, lang, url }) => {
+    const ids = ident.account?.wishlist || [];
+    const perPage = Math.min(50, Number(url.searchParams.get('per_page')) || 15);
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    const rows = [];
+    for (const id of ids.slice((page - 1) * perPage, page * perPage)) {
+      const p = await getProduct(id, lang);
+      if (p) {
+        const { __details, ...row } = p;
+        rows.push(row);
+      }
+    }
+    const next = ids.length > page * perPage ? String(page + 1) : null;
+    return ok(rows, { cursor: { current: String(page), previous: page > 1 ? String(page - 1) : null, next, count: ids.length } });
+  },
+  { when: (url) => url.searchParams.get('source') === 'wishlist' },
+);
+
+// الطلبات
+route('GET', /^\/orders$/, async ({ ident }) => {
+  if (!ident.account) fail(401, 'Unauthenticated');
+  const list = (ident.account.orders || []).map((id) => db.orders[id]).filter(Boolean).map(listItem);
+  return ok(list, { cursor: { current: null, previous: null, next: null, count: list.length } });
+});
+route('GET', /^\/orders\/(\d+)$/, async ({ m, ident, req }) => {
+  // كسلة: الزائر بلا توكن ← 400 token_not_provided أيًّا كان الطلب؛ طلب غير موجود أو لغيره ← 404.
+  if (!ident.account) fail(400, 'token_not_provided');
+  const o = db.orders[m[1]];
+  if (!o || Number(o.customer.id) !== Number(ident.account.id)) fail(404, 'الطلب غير موجود');
+  // كسلة: `data` هو الطلب نفسه. ثيمات React ترسل `s-theme-type` فتأخذ شكل Order (actions/amounts…)،
+  // وبدونه (findForComponents في المحرّك) يُعاد شكل Twig الذي تقرؤه مكوّنات Twilight.
+  return ok(req.headers['s-theme-type'] ? o : twigOrder(o));
+});
+route('GET', /^\/checkout\/thank-you\/(\d+)$/, async ({ m, lang, ident }) => {
+  const o = db.orders[m[1]];
+  if (!o) fail(410, 'Gone');
+  const en = lang === 'en';
+  return ok({
+    thank_you_title: en ? 'Thank you! Your simulated order was placed 🎉' : 'شكرًا لك! تم تسجيل طلب المحاكاة 🎉',
+    messages: [en ? `Order #${o.reference_id} — local simulation, nothing was charged.` : `الطلب رقم ${o.reference_id} — محاكاة محلية، لم يُخصم أي مبلغ.`],
+    share_message: '',
+    short_share_message: '',
+  });
+});
+// طلبات المحاكاة ليست «استلام من الفرع»؛ salla-order-branch (صفحة الشكر) يسأل عنها دائمًا ← 404 كطلب غير قابل للاستلام.
+route('GET', /^\/orders\/([^/]+)\/pickup$/, async ({ ident }) => {
+  if (!ident.account) fail(400, 'token_not_provided');
+  fail(404, 'الطلب ليس استلامًا من الفرع (محاكاة)');
+});
+route('POST', /^\/orders\/cancel\/(\d+)$/, async ({ m, ident }) => {
+  const o = db.orders[m[1]];
+  if (!o || !ident.account || Number(o.customer.id) !== Number(ident.account.id)) fail(404, 'الطلب غير موجود');
+  o.status = { id: 2, name: 'ملغي (محاكاة)', slug: 'canceled', color: '#ef4444', icon: 'sicon-cancel' };
+  o.actions = { ...o.actions, cancellable: false };
+  changed('order', { id: o.id });
+  return ok({ message: 'أُلغي الطلب' });
+});
+
+/** المسارات التي تخص الزائر ولا تُرسل صعودًا أبدًا حتى لو لم تُحاكَ هنا. */
+export const USER_SCOPED = /^\/(cart|carts|checkout|auth|profile|orders|reorder|wishlist|products\/favorites|notifications|wallet|balance|account)(\/|$)/;
+
+/**
+ * يحاول خدمة طلب Store API من المحاكاة. يعيد { status, body, headers } أو null إن لم يكن من اختصاصها.
+ */
+export async function handleSimulation({ req, url, apiPath, lang, rawBody, origin }) {
+  if (process.env.STUDIO_SIM_DISABLE === '1') return null;
+  const r = routes.find((x) => x.method === req.method && x.re.test(apiPath) && (!x.when || x.when(url)));
+  if (!r) return null;
+  const ident = identify(req, { create: !isBareInternal(req) });
+  const headers = {};
+  try {
+    const body = req.method === 'GET' ? {} : await readBodyObject(req, rawBody);
+    const out = await r.fn({ m: r.re.exec(apiPath), req, url, lang, body, ident, origin });
+    const cookies = [...ident.setCookies, ...(out.cookies || [])];
+    if (cookies.length) headers['set-cookie'] = cookies;
+    return { status: out.status, body: out.body, headers };
+  } catch (err) {
+    const status = err.statusCode || 500;
+    if (ident.setCookies.length) headers['set-cookie'] = ident.setCookies;
+    if (status === 500) console.error('[sim]', err);
+    return { status, body: { status, success: false, error: { message: err.message, code: err.extra?.code, fields: err.extra?.fields } }, headers };
+  }
+}
+
+/** هوية وحساب الطلب (للطبقات وصفحات المحاكاة). */
+export function identityOf(req, opts) {
+  return identify(req, opts);
+}
+export function accountFromRequest(req) {
+  return identify(req, { create: false }).account;
+}
+export async function cartForRequest(req, lang = 'ar') {
+  const ident = identify(req, { create: false });
+  if (!ident.account && !ident.session) return { ident, cart: null };
+  return { ident, cart: await cartView(ownerCart(ident), lang) };
+}
+
+/** ملخص لحالة المحاكاة (تبويب البيانات في المحرر و/api-studio/sim). */
+export function simSummary() {
+  const accounts = Object.values(db.accounts);
+  return {
+    file: path.relative(process.cwd(), FILE),
+    otp_code: OTP_CODE,
+    coupons: Object.keys(COUPONS),
+    sessions: Object.keys(db.sessions).length,
+    carts: Object.values(db.carts).filter((c) => c.items.length).length,
+    accounts: accounts.map((a) => ({ id: a.id, name: `${a.first_name} ${a.last_name}`.trim(), phone: a.phone ? `${a.phone.code}${a.phone.number}` : null, email: a.email, wishlist: (a.wishlist || []).length, orders: (a.orders || []).length })),
+    orders: Object.keys(db.orders).length,
+    remembered_products: [...productMemory.keys()].filter((k) => k.startsWith('*:')).length,
+  };
+}
+export function resetSimulation({ keepAccounts = false } = {}) {
+  const secret = db.secret;
+  const accounts = keepAccounts ? db.accounts : {};
+  if (keepAccounts) for (const a of Object.values(accounts)) Object.assign(a, { wishlist: [], orders: [], cartId: null });
+  db = { ...empty(), secret, accounts, seq: keepAccounts ? db.seq : 900000001 };
+  changed('reset');
+  return simSummary();
+}

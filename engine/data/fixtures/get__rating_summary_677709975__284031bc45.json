@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/rating/summary/677709975",
+    "query": "",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "count": 0,
+      "rating": 0,
+      "reviews": [],
+      "recommendation": 0,
+      "factors": []
+    }
+  },
+  "recorded_at": "2026-11-05T00:23:21.531Z"
+}

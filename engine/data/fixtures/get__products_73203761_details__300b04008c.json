@@ -1,0 +1,458 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/products/73203761/details",
+    "query": "with%5B%5D=brand&with%5B%5D=bundle&with%5B%5D=category&with%5B%5D=images&with%5B%5D=included_products&with%5B%5D=notify_availability&with%5B%5D=options&with%5B%5D=rating&with%5B%5D=skus&with%5B%5D=skus_availability&with%5B%5D=sold_quantity&with%5B%5D=tags",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "id": 73203761,
+      "sku": null,
+      "barcode": null,
+      "name": "إنارة غرفة الجلوس",
+      "description": "<p>شكل جميل وبسيط يناسب أي مكان في المنزل. يمكنك استكماله مع مكاتب أو وحدات أدراج أخرى من مجموعة MICKE لتوسيع مساحة العمل الخاصة بك. التصميم الذكي في الظهر يُخفي فوضى الأسلاك.</p><p><br></p><p>سطح طاولة ممتد يجعل من السهل إنشاء مساحة عمل لشخصين.</p><p><br></p><p>مخارج أسلاك وحجيرة في الظهر؛ تحفظ الأسلاك والتوصيلات بعيداً عن الأعين ولكن في متناول اليد.</p><p>يمكن تركيب الأرجل على اليمين أو اليسار حسب الحاجة.</p><p><br></p><p>يأتي الظهر بتشطيب كامل مما يسمح بوضع المنتج في منتصف الغرفة.</p><p>كوابح إيقاف تمنع الدرج من أن يُسحب للخارج أكثر من اللازم.</p><p><br></p><p><span style=\"color: rgb(19, 19, 19);\">رقم المنتج</span></p><p><strong style=\"color: rgb(48, 48, 48);\">GW4539854</strong></p><p><br></p><p><strong style=\"color: rgb(48, 48, 48);\">من الجيد معرفة ذلك</strong></p><p>تأكد من اتباع التعليمات المدونة في دليل المستخدم فيما يتعلق بشحن الأدوات الكهربائية . نوصيك بإبقاء مفتاح الطاقة على وضعية الإطفاء عندما لا تكون ملازماً للأدوات الكهربائية لفترة طويلة.</p><p><br></p><p><strong>سطح طاولة/ لوح جانبي/ لوح قعر:</strong></p><p>خشب مضغوط, لوح خشب حبيبي-ولوح مضغوط مع حشوة من ورق كرتون مقوى (ورق معاد التدوير 100%), لوح مضغوط, طلاء أكريليك, حواف بلاستيكية, حواف بلاستيكية</p><p><br></p><p><img src=\"https://cdn.salla.sa/qAyGK/GJJPFtyviHSByOp40wyOVR3kkWeGm63nnFyFWQXG.jpg\"></p><p><br></p><p><br></p><p><strong>رِجل داعمة:</strong></p><p>لوح مضغوط, طلاء أكريليك, حواف بلاستيكية, حواف بلاستيكي</p><p><br></p><p><strong>مجمع أسلاك/ عارضة خلفية/ رف/ واجهة:</strong></p><p>خشب مضغوط, ورق فويل, حواف بلاستيكية, حواف بلاستيكية</p><p><br></p><p><strong>جانب درج/ خلفية درج:</strong></p><p>ورق فويل</p><p><br></p><p><strong>قعر درج:</strong></p><p>لوح مضغوط, طلاء أكريليك</p><p><br></p><p><strong>رجل:</strong></p><p>فولاذ, طلاء راتنج/بوليستر</p><p><br></p><p><strong style=\"color: rgb(25, 25, 25);\">رعاية</strong></p><p>امسحي بقطعة قماش نظيفة ورطبة.</p><p>يجب التحقق بانتظام من أن جميع أدوات التثبيت مربوطة بإحكام وإعادة ربطها عند الضرورة.</p><p><br></p><p><br></p><p><strong>المقاسات</strong></p><p><img src=\"https://cdn.salla.sa/qAyGK/cgXiM3Kz2f3oyNzcOYW2oyjM3HbTgoRDzoi3EXUm.jpg\"></p>",
+      "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/إنارة-غرفة-الجلوس/p73203761",
+      "promotion_title": null,
+      "subtitle": null,
+      "type": "product",
+      "status": "sale",
+      "price": 199,
+      "base_currency_price": {
+        "currency": "SAR",
+        "amount": 199
+      },
+      "sale_price": 199,
+      "regular_price": 199,
+      "starting_price": 100,
+      "quantity": -1,
+      "max_quantity": 5,
+      "discount_ends": null,
+      "is_taxable": false,
+      "has_read_more": true,
+      "can_add_note": false,
+      "can_show_remained_quantity": false,
+      "can_upload_file": false,
+      "has_custom_form": false,
+      "has_metadata": false,
+      "is_on_sale": false,
+      "is_hidden_quantity": false,
+      "is_available": true,
+      "is_out_of_stock": false,
+      "is_require_shipping": true,
+      "is_free_shipping": false,
+      "supports_pickup": true,
+      "supports_delivery": true,
+      "is_wallet_gift_card": false,
+      "giftable": true,
+      "weight": "٢٢ كجم",
+      "calories": null,
+      "image": {
+        "url": "https://cdn.salla.sa/mQgZlG/gcB2fGugYBz4eylPqTkLSopS9isIUQaD7zrBniRi.jpg",
+        "alt": "إنارة غرفة الجلوس"
+      },
+      "currency": "SAR",
+      "has_size_guide": false,
+      "has_preorder_campaign": false,
+      "preorder": null,
+      "gtin": "",
+      "mpn": "",
+      "brand": {
+        "id": "هاي/brand-1146128145",
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/هاي/brand-1146128145",
+        "name": "هاي",
+        "logo": "https://cdn.salla.sa/mQgZlG/hz0de0ALihzWnLGMUatUE9UvdLMW8kj4YPO2ddNL.jpg",
+        "description": "هاي هي شركة تصنيع أثاث فاخرة تأسست في الولايات المتحدة، مع التركيز على الجودة والتصميمات الفاخرة لتلبية أذواق العملاء المتطلبة. تقدم باسيت تجربة تسوق فريدة من نوعها لأولئك الذين يبحثون عن أثاث يجمع بين الأناقة والراحة."
+      },
+      "bundle": null,
+      "category": {
+        "name": "اكسسورات",
+        "id": 1309167683,
+        "sub_categories": [
+          {
+            "name": "هداياهدايا",
+            "id": 466976588,
+            "sub_categories": null,
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/هداياهدايا/c466976588",
+            "icon": "sicon-store",
+            "image": "https://cdn.salla.sa/mQgZlG/6qROKyq7JiuoIc7dKtuem1AJdV3wHfdPXfbKs8Ma.jpg"
+          }
+        ],
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/اكسسورات/c1309167683",
+        "icon": "sicon-store",
+        "image": "https://cdn.salla.sa/mQgZlG/uoE6TbBZZQxS8Dlp8Ca7exuQGZupLnK9AOpRsUGt.jpg"
+      },
+      "images": [
+        {
+          "id": 117095019,
+          "url": "https://cdn.salla.sa/mQgZlG/glmnRE3Sx6TgNYMLqesowZyPiSn2kp8opNFdIph3.jpg",
+          "main": true,
+          "three_d_image_url": "https://cdn-gnl.salla.sa/mQgZlG/1724773561-shishkebab.glb",
+          "alt": "إنارة غرفة الجلوس",
+          "video_url": null,
+          "video_type": null,
+          "type": "3d-image",
+          "sort": 0
+        },
+        {
+          "id": 117094981,
+          "url": "https://cdn.salla.sa/mQgZlG/e0YcMde8st6LV0idLWDCv50Igj6G4LIM99UZvi2w.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "إنارة غرفة الجلوس",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 117094982,
+          "url": "https://cdn.salla.sa/mQgZlG/9K7cUY4FMNO9mmx6bFVMmRyZcKBBoQDI2ceJ3yps.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "إنارة غرفة الجلوس",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 117094983,
+          "url": "https://cdn.salla.sa/mQgZlG/xStndycocS3PofLZXdl9TwxG0kdIUows16q6Zrh4.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "إنارة غرفة الجلوس",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 117094984,
+          "url": "https://cdn.salla.sa/mQgZlG/7tj8K2nnEFeZ8822APqrqwQtwJT8dmAQ1zk5Xtaz.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "إنارة غرفة الجلوس",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 117094985,
+          "url": "https://cdn.salla.sa/mQgZlG/2FczGj4eAniX6XoHVqVuM7ybGThIBbcDjsQ9vrqB.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "إنارة غرفة الجلوس",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 117095014,
+          "url": "https://cdn.salla.sa/mQgZlG/2rJxDvgsrQWt1kiRT4Klkl3sX4Xzwa5dp8ek3ZZX.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "إنارة غرفة الجلوس",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 117095015,
+          "url": "https://cdn.salla.sa/mQgZlG/5ybQDgmmvWo0coLqzghyMu5ofqkRWjWwutseBUKi.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "إنارة غرفة الجلوس",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 117095020,
+          "url": "https://cdn.salla.sa/mQgZlG/eegQUJ5vMfWZNo85UQA5i4iCINMg550ZQtJQrlQN.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "إنارة غرفة الجلوس",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        }
+      ],
+      "included_products": [],
+      "notify_availability": {
+        "channels": [
+          "email"
+        ],
+        "subscribed": false,
+        "subscribed_options": null,
+        "options": true
+      },
+      "options": [
+        {
+          "id": 1594877173,
+          "name": "اللون",
+          "required": true,
+          "type": "color",
+          "placeholder": "",
+          "not_same_day_order": false,
+          "availability_range": 0,
+          "from_date_time": null,
+          "to_date_time": null,
+          "visibility_condition": null,
+          "details": [
+            {
+              "id": 1537299955,
+              "name": "أخضر",
+              "additional_price": 0,
+              "option_value": "#19bf3d",
+              "image": "#19bf3d",
+              "color": "#19bf3d",
+              "is_out": false,
+              "option_id": 1594877173,
+              "is_default": 0,
+              "code": "",
+              "skus_availability": {
+                "253947702": true
+              }
+            },
+            {
+              "id": 898528508,
+              "name": "اصفر",
+              "additional_price": 0,
+              "option_value": "#e9ab2c",
+              "image": "#e9ab2c",
+              "color": "#e9ab2c",
+              "is_out": true,
+              "option_id": 1594877173,
+              "is_default": 0,
+              "code": "",
+              "skus_availability": {
+                "890013235": false
+              }
+            },
+            {
+              "id": 122983421,
+              "name": "أسود",
+              "additional_price": 0,
+              "option_value": "#252a36",
+              "image": "#252a36",
+              "color": "#252a36",
+              "is_out": true,
+              "option_id": 1594877173,
+              "is_default": 0,
+              "code": "",
+              "skus_availability": {
+                "217045822": false
+              }
+            },
+            {
+              "id": 1362211582,
+              "name": "أزرق",
+              "additional_price": 0,
+              "option_value": "#02b9cd",
+              "image": "#02b9cd",
+              "color": "#02b9cd",
+              "is_out": true,
+              "option_id": 1594877173,
+              "is_default": 0,
+              "code": "",
+              "skus_availability": {
+                "913391673": false
+              }
+            }
+          ],
+          "condition_attributes": "",
+          "is_advance": true,
+          "format": null
+        }
+      ],
+      "rating": null,
+      "skus": [
+        {
+          "id": 2016080948,
+          "product_id": 73203761,
+          "price": {
+            "amount": 100,
+            "currency": "SAR"
+          },
+          "regular_price": {
+            "amount": 100,
+            "currency": "SAR"
+          },
+          "sale_price": null,
+          "nominal_value": null,
+          "has_special_price": false,
+          "stock_quantity": 5,
+          "unlimited_quantity": false,
+          "notify_low": null,
+          "barcode": null,
+          "sku": null,
+          "mpn": null,
+          "gtin": null,
+          "updated_at": "2026-05-14 15:11:24",
+          "related_options": [
+            1594877173
+          ],
+          "related_option_values": [
+            1537299955
+          ],
+          "weight": null,
+          "weight_type": "kg",
+          "weight_label": "٢٢ كجم",
+          "is_user_subscribed_to_sku": false,
+          "is_default": false,
+          "pricing_attributes": null,
+          "branches_quantities": [
+            {
+              "id": 251664656,
+              "name": "الفرع الرئيسي",
+              "quantity": 5
+            }
+          ],
+          "barcodes": []
+        },
+        {
+          "id": 304050993,
+          "product_id": 73203761,
+          "price": {
+            "amount": 199,
+            "currency": "SAR"
+          },
+          "regular_price": {
+            "amount": 0,
+            "currency": "SAR"
+          },
+          "sale_price": null,
+          "nominal_value": null,
+          "has_special_price": false,
+          "stock_quantity": 0,
+          "unlimited_quantity": false,
+          "notify_low": null,
+          "barcode": null,
+          "sku": null,
+          "mpn": null,
+          "gtin": null,
+          "updated_at": "2026-05-14 15:11:24",
+          "related_options": [
+            1594877173
+          ],
+          "related_option_values": [
+            898528508
+          ],
+          "weight": null,
+          "weight_type": "kg",
+          "weight_label": "٢٢ كجم",
+          "is_user_subscribed_to_sku": false,
+          "is_default": false,
+          "pricing_attributes": null,
+          "branches_quantities": [
+            {
+              "id": 251664656,
+              "name": "الفرع الرئيسي",
+              "quantity": 0
+            }
+          ],
+          "barcodes": []
+        },
+        {
+          "id": 196071484,
+          "product_id": 73203761,
+          "price": {
+            "amount": 199,
+            "currency": "SAR"
+          },
+          "regular_price": {
+            "amount": 0,
+            "currency": "SAR"
+          },
+          "sale_price": null,
+          "nominal_value": null,
+          "has_special_price": false,
+          "stock_quantity": 0,
+          "unlimited_quantity": false,
+          "notify_low": null,
+          "barcode": null,
+          "sku": null,
+          "mpn": null,
+          "gtin": null,
+          "updated_at": "2026-05-14 15:11:24",
+          "related_options": [
+            1594877173
+          ],
+          "related_option_values": [
+            122983421
+          ],
+          "weight": null,
+          "weight_type": "kg",
+          "weight_label": "٢٢ كجم",
+          "is_user_subscribed_to_sku": false,
+          "is_default": false,
+          "pricing_attributes": null,
+          "branches_quantities": [
+            {
+              "id": 251664656,
+              "name": "الفرع الرئيسي",
+              "quantity": 0
+            }
+          ],
+          "barcodes": []
+        },
+        {
+          "id": 20856127,
+          "product_id": 73203761,
+          "price": {
+            "amount": 199,
+            "currency": "SAR"
+          },
+          "regular_price": {
+            "amount": 0,
+            "currency": "SAR"
+          },
+          "sale_price": null,
+          "nominal_value": null,
+          "has_special_price": false,
+          "stock_quantity": 0,
+          "unlimited_quantity": false,
+          "notify_low": null,
+          "barcode": null,
+          "sku": null,
+          "mpn": null,
+          "gtin": null,
+          "updated_at": "2026-05-14 15:11:24",
+          "related_options": [
+            1594877173
+          ],
+          "related_option_values": [
+            1362211582
+          ],
+          "weight": null,
+          "weight_type": "kg",
+          "weight_label": "٢٢ كجم",
+          "is_user_subscribed_to_sku": false,
+          "is_default": false,
+          "pricing_attributes": null,
+          "branches_quantities": [
+            {
+              "id": 251664656,
+              "name": "الفرع الرئيسي",
+              "quantity": 0
+            }
+          ],
+          "barcodes": []
+        }
+      ],
+      "sold_quantity": null,
+      "tags": []
+    },
+    "loyalty_prize": null
+  },
+  "recorded_at": "2026-11-18T21:24:31.743Z"
+}

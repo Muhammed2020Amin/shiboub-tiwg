@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/component/list",
+    "query": "hooks=product.single.before_product_recommendations&product_id=677709975",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": []
+  },
+  "recorded_at": "2026-11-08T13:07:20.549Z"
+}

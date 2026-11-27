@@ -1,0 +1,28 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/products/2046104427/details",
+    "query": "with%5B%5D=brand&with%5B%5D=bundle&with%5B%5D=category&with%5B%5D=images&with%5B%5D=included_products&with%5B%5D=notify_availability&with%5B%5D=options&with%5B%5D=rating&with%5B%5D=skus&with%5B%5D=skus_availability&with%5B%5D=sold_quantity&with%5B%5D=tags",
+    "lang": "ar"
+  },
+  "status": 404,
+  "body": {
+    "status": 404,
+    "success": false,
+    "error": {
+      "code": "error",
+      "message": "نفذت الكمية",
+      "error": {
+        "events": {
+          "twilight::api": [],
+          "page.view": {
+            "route": "api.product.show",
+            "link": "https://salla.sa/api/v1/products/2046104427/details?with%5B0%5D=brand&with%5B1%5D=bundle&with%5B2%5D=category&with%5B3%5D=images&with%5B4%5D=included_products&with%5B5%5D=notify_availability&with%5B6%5D=options&with%5B7%5D=rating&with%5B8%5D=skus&with%5B9%5D=skus_availability&with%5B10%5D=sold_quantity&with%5B11%5D=tags",
+            "fingerprint": "2a1610d54beac8894b80a27cd800e66b384e2d5d"
+          }
+        }
+      }
+    }
+  },
+  "recorded_at": "2026-11-08T13:07:12.932Z"
+}

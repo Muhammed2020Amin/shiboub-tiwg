@@ -1,0 +1,29 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/custom-urls",
+    "query": "keyword=this-page-does-not-exist-xyz",
+    "lang": "ar",
+    "scope": "[\"1510890315\",\"\",\"\",\"\",\"\",\"1658607655\",\"engine\"]"
+  },
+  "status": 404,
+  "body": {
+    "status": 404,
+    "success": false,
+    "error": {
+      "code": "error",
+      "message": "حصل خطأ غير متوقع!",
+      "error": {
+        "events": {
+          "twilight::api": [],
+          "page.view": {
+            "route": "api.store.custom-urls.index",
+            "link": "https://salla.sa/api/v1/custom-urls?keyword=this-page-does-not-exist-xyz",
+            "fingerprint": "c80a1e7e560a90f36dc3cfab46e83e57c8208453"
+          }
+        }
+      }
+    }
+  },
+  "recorded_at": "2026-11-26T23:52:36.593Z"
+}

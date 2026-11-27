@@ -1,0 +1,296 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/blog",
+    "query": "",
+    "lang": "ar",
+    "scope": "[\"1510890315\",\"\",\"\",\"\",\"\",\"1658607655\",\"engine\"]"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "categories": [
+        {
+          "id": 1668616808,
+          "name": "عام",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/عام/c-1668616808",
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": ""
+          }
+        }
+      ],
+      "slides": [
+        {
+          "id": 1673272609,
+          "name": "هيا نتحدث عن التكنولوجيا!",
+          "description": "التكنولوجيا: شريك حياتنا في العصر الحديث",
+          "image": "https://cdn.salla.sa/mQgZlG/138121bb-15c2-4116-943c-c78353cca6bf-1000x923.1884057971-O4M8sqpH7c3H4dj00U851Y6yzKFTaMT7oVx8I4We.jpg",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/-/a-1673272609",
+          "promotion_title": "التكنولوجيا: شريك حياتنا في العصر الحديث",
+          "author": {
+            "id": 830898378,
+            "name": "Demo Store",
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/author/830898378"
+          },
+          "created_at": {
+            "date": "2024-12-31 11:39:22.000000",
+            "timezone_type": 3,
+            "timezone": "Asia/Riyadh"
+          },
+          "stats": {
+            "likes": 3,
+            "comments": 1
+          },
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": "",
+            "og_image": ""
+          },
+          "tags": []
+        },
+        {
+          "id": 1141563175,
+          "name": "التكنولوجيا: سحر العصر الرقمي",
+          "description": "تعتبر التكنولوجيا شريان الحياة في عصرنا الحالي، فهي تغزو كل جوانب حياتنا اليومية",
+          "image": "https://cdn.salla.sa/mQgZlG/78778fbd-bcc6-4211-ae2a-c03b60efb223-1000x1000-4hqFxp80qOTQPcdz93LiHAwOF6BLkJeAPg75ZD0B.jpg",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/-/a-1141563175",
+          "promotion_title": "تعتبر التكنولوجيا شريان الحياة في عصرنا الحالي، فهي تغزو كل جوانب حياتنا اليومية",
+          "author": {
+            "id": 830898378,
+            "name": "Demo Store",
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/author/830898378"
+          },
+          "created_at": {
+            "date": "2024-12-31 11:31:17.000000",
+            "timezone_type": 3,
+            "timezone": "Asia/Riyadh"
+          },
+          "stats": {
+            "likes": 0,
+            "comments": 0
+          },
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": "",
+            "og_image": ""
+          },
+          "tags": []
+        },
+        {
+          "id": 160640909,
+          "name": "الأجهزة الإلكترونية وأثرها على الصحة النفسية",
+          "description": "الإلكترونيات",
+          "image": "https://cdn.salla.sa/mQgZlG/ffc4cddb-ab68-46c0-b3f5-1c638b9330e5-1000x800.796812749-uEWz6xrMcR93jEQbkTBTxQ2V36obD7c8ey2NK3HJ.jpg",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/-/a-160640909",
+          "promotion_title": "الإلكترونيات",
+          "author": {
+            "id": 830898378,
+            "name": "Demo Store",
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/author/830898378"
+          },
+          "created_at": {
+            "date": "2024-11-07 17:38:05.000000",
+            "timezone_type": 3,
+            "timezone": "Asia/Riyadh"
+          },
+          "stats": {
+            "likes": 0,
+            "comments": 0
+          },
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": "",
+            "og_image": ""
+          },
+          "tags": []
+        }
+      ],
+      "articles": [
+        {
+          "id": 1673272609,
+          "name": "هيا نتحدث عن التكنولوجيا!",
+          "description": "التكنولوجيا: شريك حياتنا في العصر الحديث",
+          "image": "https://cdn.salla.sa/mQgZlG/138121bb-15c2-4116-943c-c78353cca6bf-1000x923.1884057971-O4M8sqpH7c3H4dj00U851Y6yzKFTaMT7oVx8I4We.jpg",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/-/a-1673272609",
+          "promotion_title": "التكنولوجيا: شريك حياتنا في العصر الحديث",
+          "author": {
+            "id": 830898378,
+            "name": "Demo Store",
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/author/830898378"
+          },
+          "created_at": {
+            "date": "2024-12-31 11:39:22.000000",
+            "timezone_type": 3,
+            "timezone": "Asia/Riyadh"
+          },
+          "stats": {
+            "likes": 3,
+            "comments": 1
+          },
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": "",
+            "og_image": ""
+          },
+          "tags": []
+        },
+        {
+          "id": 1141563175,
+          "name": "التكنولوجيا: سحر العصر الرقمي",
+          "description": "تعتبر التكنولوجيا شريان الحياة في عصرنا الحالي، فهي تغزو كل جوانب حياتنا اليومية",
+          "image": "https://cdn.salla.sa/mQgZlG/78778fbd-bcc6-4211-ae2a-c03b60efb223-1000x1000-4hqFxp80qOTQPcdz93LiHAwOF6BLkJeAPg75ZD0B.jpg",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/-/a-1141563175",
+          "promotion_title": "تعتبر التكنولوجيا شريان الحياة في عصرنا الحالي، فهي تغزو كل جوانب حياتنا اليومية",
+          "author": {
+            "id": 830898378,
+            "name": "Demo Store",
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/author/830898378"
+          },
+          "created_at": {
+            "date": "2024-12-31 11:31:17.000000",
+            "timezone_type": 3,
+            "timezone": "Asia/Riyadh"
+          },
+          "stats": {
+            "likes": 0,
+            "comments": 0
+          },
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": "",
+            "og_image": ""
+          },
+          "tags": []
+        },
+        {
+          "id": 160640909,
+          "name": "الأجهزة الإلكترونية وأثرها على الصحة النفسية",
+          "description": "الإلكترونيات",
+          "image": "https://cdn.salla.sa/mQgZlG/ffc4cddb-ab68-46c0-b3f5-1c638b9330e5-1000x800.796812749-uEWz6xrMcR93jEQbkTBTxQ2V36obD7c8ey2NK3HJ.jpg",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/-/a-160640909",
+          "promotion_title": "الإلكترونيات",
+          "author": {
+            "id": 830898378,
+            "name": "Demo Store",
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/author/830898378"
+          },
+          "created_at": {
+            "date": "2024-11-07 17:38:05.000000",
+            "timezone_type": 3,
+            "timezone": "Asia/Riyadh"
+          },
+          "stats": {
+            "likes": 0,
+            "comments": 0
+          },
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": "",
+            "og_image": ""
+          },
+          "tags": []
+        }
+      ],
+      "popular": [
+        {
+          "id": 160640909,
+          "name": "الأجهزة الإلكترونية وأثرها على الصحة النفسية",
+          "description": "الإلكترونيات",
+          "image": "https://cdn.salla.sa/mQgZlG/ffc4cddb-ab68-46c0-b3f5-1c638b9330e5-1000x800.796812749-uEWz6xrMcR93jEQbkTBTxQ2V36obD7c8ey2NK3HJ.jpg",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/-/a-160640909",
+          "promotion_title": "الإلكترونيات",
+          "author": {
+            "id": 830898378,
+            "name": "Demo Store",
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/author/830898378"
+          },
+          "created_at": {
+            "date": "2024-11-07 17:38:05.000000",
+            "timezone_type": 3,
+            "timezone": "Asia/Riyadh"
+          },
+          "stats": {
+            "likes": 0,
+            "comments": 0
+          },
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": "",
+            "og_image": ""
+          },
+          "tags": []
+        },
+        {
+          "id": 1141563175,
+          "name": "التكنولوجيا: سحر العصر الرقمي",
+          "description": "تعتبر التكنولوجيا شريان الحياة في عصرنا الحالي، فهي تغزو كل جوانب حياتنا اليومية",
+          "image": "https://cdn.salla.sa/mQgZlG/78778fbd-bcc6-4211-ae2a-c03b60efb223-1000x1000-4hqFxp80qOTQPcdz93LiHAwOF6BLkJeAPg75ZD0B.jpg",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/-/a-1141563175",
+          "promotion_title": "تعتبر التكنولوجيا شريان الحياة في عصرنا الحالي، فهي تغزو كل جوانب حياتنا اليومية",
+          "author": {
+            "id": 830898378,
+            "name": "Demo Store",
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/author/830898378"
+          },
+          "created_at": {
+            "date": "2024-12-31 11:31:17.000000",
+            "timezone_type": 3,
+            "timezone": "Asia/Riyadh"
+          },
+          "stats": {
+            "likes": 0,
+            "comments": 0
+          },
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": "",
+            "og_image": ""
+          },
+          "tags": []
+        },
+        {
+          "id": 1673272609,
+          "name": "هيا نتحدث عن التكنولوجيا!",
+          "description": "التكنولوجيا: شريك حياتنا في العصر الحديث",
+          "image": "https://cdn.salla.sa/mQgZlG/138121bb-15c2-4116-943c-c78353cca6bf-1000x923.1884057971-O4M8sqpH7c3H4dj00U851Y6yzKFTaMT7oVx8I4We.jpg",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/-/a-1673272609",
+          "promotion_title": "التكنولوجيا: شريك حياتنا في العصر الحديث",
+          "author": {
+            "id": 830898378,
+            "name": "Demo Store",
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/author/830898378"
+          },
+          "created_at": {
+            "date": "2024-12-31 11:39:22.000000",
+            "timezone_type": 3,
+            "timezone": "Asia/Riyadh"
+          },
+          "stats": {
+            "likes": 3,
+            "comments": 1
+          },
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": "",
+            "og_image": ""
+          },
+          "tags": []
+        }
+      ]
+    }
+  },
+  "recorded_at": "2026-11-26T23:52:27.924Z"
+}

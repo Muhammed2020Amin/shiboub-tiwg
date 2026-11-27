@@ -1,0 +1,198 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/currencies",
+    "query": "",
+    "lang": "en"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": [
+      {
+        "name": "UAE Dirham",
+        "code": "AED",
+        "symbol": "AED",
+        "status": "enabled",
+        "amount": 0.977681
+      },
+      {
+        "name": "Australian Dollar",
+        "code": "AUD",
+        "symbol": "AUD",
+        "status": "enabled",
+        "amount": 0.380092
+      },
+      {
+        "name": "Bahraini Dinar",
+        "code": "BHD",
+        "symbol": "BHD",
+        "status": "enabled",
+        "amount": 0.100471
+      },
+      {
+        "name": "Canadian Dollar",
+        "code": "CAD",
+        "symbol": "CAD",
+        "status": "enabled",
+        "amount": 0.371973
+      },
+      {
+        "name": "Renminbi",
+        "code": "CNY",
+        "symbol": "CNY",
+        "status": "enabled",
+        "amount": 1.7766760000000001
+      },
+      {
+        "name": "Algerian Dinar",
+        "code": "DZD",
+        "symbol": "DZD",
+        "status": "enabled",
+        "amount": 36.193467
+      },
+      {
+        "name": "Egyptian Pound",
+        "code": "EGP",
+        "symbol": "EGP",
+        "status": "enabled",
+        "amount": 14.568598
+      },
+      {
+        "name": "Euro",
+        "code": "EUR",
+        "symbol": "EUR",
+        "status": "enabled",
+        "amount": 0.236958
+      },
+      {
+        "name": "Pound Sterling",
+        "code": "GBP",
+        "symbol": "GBP",
+        "status": "enabled",
+        "amount": 0.197533
+      },
+      {
+        "name": "New Shekels",
+        "code": "ILS",
+        "symbol": "₪",
+        "status": "enabled",
+        "amount": 0.839634
+      },
+      {
+        "name": "Indian Rupee",
+        "code": "INR",
+        "symbol": "INR",
+        "status": "enabled",
+        "amount": 25.161637
+      },
+      {
+        "name": "Iraqi Dinar",
+        "code": "IQD",
+        "symbol": "IQD",
+        "status": "enabled",
+        "amount": 403.458
+      },
+      {
+        "name": "Jordanian Dinar",
+        "code": "JOD",
+        "symbol": "JOD",
+        "status": "enabled",
+        "amount": 0.188748
+      },
+      {
+        "name": "Japanese Yen",
+        "code": "JPY",
+        "symbol": "JPY",
+        "status": "enabled",
+        "amount": 42.15691899
+      },
+      {
+        "name": "Kuwaiti Dinar",
+        "code": "KWD",
+        "symbol": "KWD",
+        "status": "enabled",
+        "amount": 0.082742
+      },
+      {
+        "name": "Libyan Dinar",
+        "code": "LYD",
+        "symbol": "LYD",
+        "status": "enabled",
+        "amount": 1.706442
+      },
+      {
+        "name": "Moroccan Dirham",
+        "code": "MAD",
+        "symbol": "MAD",
+        "status": "enabled",
+        "amount": 2.599723
+      },
+      {
+        "name": "Mauritanian Ouguiya",
+        "code": "MRO",
+        "symbol": "MRO",
+        "status": "enabled",
+        "amount": 95.18
+      },
+      {
+        "name": "Malaysian Ringgit",
+        "code": "MYR",
+        "symbol": "MYR",
+        "status": "enabled",
+        "amount": 1.081745
+      },
+      {
+        "name": "Omani Rial",
+        "code": "OMR",
+        "symbol": "OMR",
+        "status": "enabled",
+        "amount": 0.102361
+      },
+      {
+        "name": "Pakistani Rupee",
+        "code": "PKR",
+        "symbol": "PKR",
+        "status": "enabled",
+        "amount": 73.617995
+      },
+      {
+        "name": "Qatari Riyal",
+        "code": "QAR",
+        "symbol": "QAR",
+        "status": "enabled",
+        "amount": 0.970255
+      },
+      {
+        "name": "Saudi Riyal",
+        "code": "SAR",
+        "symbol": "SAR",
+        "status": "enabled",
+        "amount": 1
+      },
+      {
+        "name": "Sudanese Pound",
+        "code": "SDG",
+        "symbol": "SDG",
+        "status": "enabled",
+        "amount": 160.129296
+      },
+      {
+        "name": "Swedish Krona",
+        "code": "SEK",
+        "symbol": "SEK",
+        "status": "enabled",
+        "amount": 2.5909750000000003
+      },
+      {
+        "name": "US Dollar",
+        "code": "USD",
+        "symbol": "USD",
+        "status": "enabled",
+        "amount": 0.266217
+      }
+    ]
+  },
+  "recorded_at": "2026-11-05T00:26:50.559Z"
+}

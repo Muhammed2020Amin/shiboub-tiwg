@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<!-- محرر الاستوديو لثيم React — تصميم Tailwind CSS v4 (مبني محليًا: dev/editor/editor.src.css → editor.css عبر `npm run editor:css`؛ الإعداد في @theme داخل المصدر).
+     نفس بنية محرر shiboub-twig: شريط علوي، معاينة يسارًا، شريط جانبي يمينًا (أيقونات + لوحات)، شريط حالة.
+     كل المعرّفات وdata-* وأسماء الأصناف التي تستعملها js/ والفحوص محفوظة كما هي.
+     العنوان والشعار يُملآن من twilight.json وبيانات المتجر (core.applyBranding). -->
+<title>محرر الثيم | بيئة التطوير المحلية</title>
+<script>
+  // سمة واجهة المحرر (فاتح/ليلي) قبل أول رسم لتجنّب الوميض — الاختيار المحفوظ أولًا ثم تفضيل النظام.
+  (function () {
+    try {
+      var stored = localStorage.getItem('ed-chrome-theme');
+      var os = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-ed-theme', stored === 'light' || stored === 'dark' ? stored : os);
+    } catch (e) {
+      document.documentElement.setAttribute('data-ed-theme', 'dark');
+    }
+  })();
+</script>
+<meta name="theme-color" content="rgb(255 255 255)" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="rgb(18 21 27)" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2300707c'/%3E%3Cstop offset='1' stop-color='%235dd5c4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Cpath d='M9 20.5c3-7 11-7 14 0' stroke='%23fff' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='11' r='2.2' fill='%23fff'/%3E%3C/svg%3E">
+<!-- خط واجهة المحرر مستضاف محليًا (fonts/ibm-plex-sans-arabic.css): بلا طرف ثالث ويعمل بلا اتصال.
+     تحميل مسبق للمقطعين العربيين الأظهر في أول رسم (400 للنص، 600 للتسميات) — crossorigin لازم للخطوط حتى من نفس الأصل. -->
+<link rel="preload" href="/editor/fonts/lib/ibm-plex-sans-arabic/ibm-plex-sans-arabic-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/editor/fonts/lib/ibm-plex-sans-arabic/ibm-plex-sans-arabic-arabic-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/editor/fonts/ibm-plex-sans-arabic.css">
+<link rel="stylesheet" href="/editor/editor.css">
+<link rel="stylesheet" href="/editor/fonts/sallaicons.css">
+</head>
+<body class="editor-shell" id="editor-body">
+
+<!-- ═══════════ Top Bar ═══════════ -->
+<header class="topbar">
+  <div class="topbar__brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16c2.5-6 11.5-6 14 0"/><circle cx="12" cy="7.5" r="1.8" fill="currentColor" stroke="none"/></svg>
+      <img id="meta-logo" src="data:," alt="" class="topbar__logo" style="display:none">
+    </span>
+    <div class="topbar__titles">
+      <h1 id="meta-theme-name" class="topbar__title">محرر الثيم</h1>
+      <span id="meta-version" class="topbar__meta"><span class="topbar__store">بيئة محلية</span></span>
+    </div>
+  </div>
+
+  <div class="topbar__pages" id="page-switcher">
+    <div class="pages-dropdown w-full max-w-88 sm:w-auto" id="pages-dropdown">
+      <button type="button" class="pages-dropdown__btn" id="pages-dd-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="pages-dd-menu" title="تبديل صفحة المعاينة">
+        <i class="sicon-layout-grid-rearrange" aria-hidden="true"></i>
+        <span id="pages-dd-label">الرئيسية</span>
+        <span class="pages-dropdown__chev" aria-hidden="true"><i class="sicon-caret-down" aria-hidden="true"></i></span>
+      </button>
+      <div class="pages-dropdown__menu" id="pages-dd-menu" role="menu" aria-label="صفحات المعاينة"></div>
+    </div>
+    <span class="hot-indicator" id="hot-indicator" title="رصد تلقائي لتعديل ملفات الثيم (Vite HMR) — بدون إعادة تشغيل">
+      <span class="hot-indicator__dot"></span>
+      <span class="hot-indicator__label">رصد حي</span>
+    </span>
+  </div>
+
+  <div class="topbar__actions">
+    <div class="device-switch" id="device-switch" title="مقاس المعاينة" role="group" aria-label="مقاس المعاينة">
+      <button type="button" class="device-btn is-active" data-device="desktop" title="سطح المكتب" aria-label="سطح المكتب"><i class="sicon-computer" aria-hidden="true"></i></button>
+      <button type="button" class="device-btn" data-device="tablet" title="جهاز لوحي" aria-label="جهاز لوحي"><i class="sicon-ipad" aria-hidden="true"></i></button>
+      <button type="button" class="device-btn" data-device="mobile" title="جوال" aria-label="جوال"><i class="sicon-iphone" aria-hidden="true"></i></button>
+    </div>
+
+    <button type="button" class="tb-btn live-badge is-mock" id="live-badge" title="مصدر البيانات — اضغط للمزامنة مع متجر سلة" aria-label="مصدر البيانات"><i class="sicon-cloud-download" aria-hidden="true"></i><span class="lb-text" id="live-badge-text">…</span></button>
+
+    <div class="tb-group" role="group" aria-label="أدوات المعاينة">
+      <button type="button" class="tb-btn" id="btn-api" title="اتصال سلة API — وضع البيانات ورقم المتجر والمزامنة" aria-label="اتصال سلة API"><i class="sicon-settings" aria-hidden="true"></i></button>
+      <button type="button" class="tb-btn" id="btn-compat" title="فحص توافق الثيم مع محرك سلة الرسمي ومحرر سلة" aria-label="فحص توافق سلة" aria-pressed="false"><i class="sicon-check-circle" aria-hidden="true"></i></button>
+      <button type="button" class="tb-btn" id="btn-ed-theme" title="سمة المحرر (فاتح/ليلي)" aria-label="تبديل سمة المحرر" aria-pressed="false"><i class="sicon-cloud-night" aria-hidden="true"></i></button>
+      <button type="button" class="tb-btn" id="btn-dark" title="الوضع الليلي للمعاينة (معاينة سريعة — القيمة الدائمة من خيارات التصميم)" aria-label="الوضع الليلي للمعاينة" aria-pressed="false"><i class="sicon-moon" aria-hidden="true"></i></button>
+      <button type="button" class="tb-btn" id="btn-refresh" title="إعادة تحميل المعاينة" aria-label="إعادة تحميل المعاينة"><i class="sicon-sync" aria-hidden="true"></i></button>
+      <button type="button" class="tb-btn tb-btn--ghost" id="btn-open-tab" title="فتح المعاينة (مع المسودة) في تبويب جديد" aria-label="فتح المعاينة في تبويب جديد"><i class="sicon-share" aria-hidden="true"></i></button>
+    </div>
+
+    <div class="tb-group" role="group" aria-label="سجل التعديلات">
+      <button type="button" class="tb-btn tb-btn--ghost" id="btn-undo" title="تراجع (Ctrl+Z)" aria-label="تراجع"><i class="sicon-undo" aria-hidden="true"></i></button>
+      <button type="button" class="tb-btn tb-btn--ghost" id="btn-redo" title="إعادة (Ctrl+Shift+Z)" aria-label="إعادة"><i class="sicon-redo" aria-hidden="true"></i></button>
+    </div>
+
+    <div class="tb-group" role="group" aria-label="ملف الإعدادات">
+      <button type="button" class="tb-btn tb-btn--ghost" id="btn-export" title="تصدير الإعدادات JSON" aria-label="تصدير الإعدادات JSON"><i class="sicon-file-download" aria-hidden="true"></i></button>
+      <button type="button" class="tb-btn tb-btn--ghost" id="btn-import" title="استيراد إعدادات (إلى المسودة)" aria-label="استيراد إعدادات"><i class="sicon-file-upload" aria-hidden="true"></i></button>
+      <button type="button" class="tb-btn tb-btn--ghost" id="btn-reset" title="إعادة تعيين الافتراضيات" aria-label="إعادة تعيين الافتراضيات"><i class="sicon-history" aria-hidden="true"></i></button>
+    </div>
+
+    <button type="button" class="tb-btn tb-btn--primary" id="btn-save"><i class="sicon-floppy-disk" aria-hidden="true"></i><span>حفظ</span></button>
+  </div>
+</header>
+
+<div class="editor-layout">
+
+  <!-- ═══════════ Preview Area ═══════════ -->
+  <main class="preview-area" id="preview-area">
+    <div class="preview-frame-wrap" id="preview-frame-wrap" data-device="desktop" data-bezel="on" data-toolbar="on" data-orient="portrait" data-zoom="fit">
+      <!-- شريط أدوات الجهاز (جوال/تابلت فقط): المقاس القياسي + التكبير + التدوير — js/device.js -->
+      <div class="device-toolbar" id="device-toolbar" role="toolbar" aria-label="أدوات معاينة الجهاز">
+        <span class="device-toolbar__info">
+          <i class="sicon-iphone" id="device-icon" aria-hidden="true"></i>
+          <b id="device-name">جوال</b>
+          <bdi dir="ltr" class="device-toolbar__dims" id="device-dims">390 × 844</bdi>
+        </span>
+        <span class="device-toolbar__sep" aria-hidden="true"></span>
+        <div class="device-zoom" id="device-zoom-seg" role="group" aria-label="تكبير المعاينة">
+          <button type="button" data-zoom="fit" aria-pressed="true" title="ملاءمة الجهاز للمساحة المتاحة"><i class="sicon-fit" aria-hidden="true"></i><span>ملاءمة</span></button>
+          <button type="button" data-zoom="100" aria-pressed="false" title="الحجم الفعلي 100% — تمرير عند الحاجة"><bdi dir="ltr">100%</bdi></button>
+        </div>
+        <output class="device-toolbar__zoom" id="device-zoom-value" title="نسبة العرض الحالية">100%</output>
+        <button type="button" class="device-toolbar__btn" id="btn-device-rotate" aria-pressed="false" title="تدوير إلى الوضع الأفقي" aria-label="تدوير إلى الوضع الأفقي"><i class="sicon-rotate" aria-hidden="true"></i></button>
+      </div>
+      <!-- منصة الجهاز: بمقاس الجهاز بعد التحجيم؛ الإطار داخلها بمقاسه القياسي الحقيقي + transform: scale -->
+      <div class="device-stage" id="device-stage">
+        <!-- data-twilight-editor: يخفي زر ⚙ محرر المحرك الرسمي داخل الإطار (DEV_EDITOR_FRAME_ATTR) -->
+        <iframe id="preview-frame" data-twilight-editor title="معاينة الثيم"></iframe>
+      </div>
+      <div class="frame-loading" id="frame-loading" hidden><span class="frame-loading__spin"></span> جارٍ تحميل المعاينة…</div>
+    </div>
+    <div class="preview-statusbar">
+      <span id="status-message" class="status-msg">جاهز — كل شيء يعمل محلياً</span>
+      <span class="status-meta">
+        <span class="status-chip" title="الصفحة المعروضة"><i class="sicon-window-layout" aria-hidden="true"></i><span id="status-page">home</span></span>
+        <span class="status-chip" title="لغة المعاينة"><i class="sicon-world" aria-hidden="true"></i><span id="status-lang">ar</span></span>
+        <span class="status-chip" title="إصدار Twilight"><i class="sicon-puzzle" aria-hidden="true"></i><span id="status-twilight">twilight…</span></span>
+        <span class="status-chip"><i class="sicon-flash" aria-hidden="true"></i><span id="status-hot" title="ملفات app/ و locales/ تُرصد تلقائياً — عدّل أي مكوّن وسيتحدّث">رصد: يعمل</span></span>
+        <span class="status-chip"><i class="sicon-floppy-disk" aria-hidden="true"></i><span id="status-saved">محفوظ</span></span>
+      </span>
+    </div>
+  </main>
+
+  <!-- ═══════════ Editor Sidebar ═══════════ -->
+  <div id="sidebar-resizer" class="sidebar-resizer" title="اسحب يمينًا أو يسارًا لتغيير العرض؛ انقر مرتين لاستعادة العرض الافتراضي. لوحة المفاتيح: الأسهم، Home، End." role="separator" aria-label="تغيير عرض الشريط الجانبي" aria-orientation="vertical" aria-controls="sidebar-body" aria-valuemin="300" aria-valuemax="720" aria-valuenow="420" tabindex="0"></div>
+  <aside class="editor-sidebar" id="editor-sidebar" aria-label="أدوات تحرير الثيم">
+
+    <nav class="editor-tabs" id="editor-tabs" aria-label="أقسام المحرر">
+      <button type="button" class="sidebar-toggle" id="sidebar-toggle" aria-label="طي الشريط الجانبي" aria-expanded="true" aria-controls="sidebar-body" title="طي الشريط الجانبي">
+        <svg class="sidebar-toggle__icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M16 4v16"/><path class="sidebar-toggle__arrow" d="m9 9 3 3-3 3"/></svg>
+      </button>
+      <button type="button" class="etab is-active" data-tab="home" title="عناصر الصفحة" aria-label="عناصر الصفحة">
+        <i class="sicon-layout-grid-rearrange" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="etab" data-tab="menus" title="قوائم المتجر" aria-label="قوائم المتجر">
+        <i class="sicon-list" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="etab" data-tab="design" title="خيارات التصميم" aria-label="خيارات التصميم">
+        <i class="sicon-art-palette" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="etab" data-tab="code" title="التخصيص عبر الكود" aria-label="التخصيص عبر الكود">
+        <i class="sicon-code" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="etab" data-tab="states" title="المعاينة والنشر" aria-label="المعاينة والنشر">
+        <i class="sicon-rocket" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="etab" data-tab="preferences" title="اعدادات المعاينة" aria-label="اعدادات المعاينة">
+        <i class="sicon-settings" aria-hidden="true"></i>
+      </button>
+    </nav>
+
+    <div class="sidebar-body" id="sidebar-body">
+      <header class="sidebar-toolbar">
+        <strong><span class="size-1.5 rounded-full bg-ed-primary" aria-hidden="true"></span>لوحة التحكم</strong>
+        <span id="sidebar-width-label" aria-hidden="true" title="عرض الشريط — اسحب الفاصل لتغييره"></span>
+      </header>
+      <div class="editor-panels" data-sidebar-view="root">
+
+      <!-- Tab 1: Page elements -->
+      <section class="epanel is-active" data-panel="home">
+        <div class="epanel__head">
+          <h2>عناصر الصفحة الرئيسية</h2>
+          <p class="epanel__hint">أقسام مستقلة للصفحة المختارة. المحتوى الأصلي يُضبط من إعدادات الثيم؛ الأقسام المضافة قابلة للتحرير والترتيب والإخفاء والحذف — كما في محرر سلة.</p>
+        </div>
+        <div class="epanel__body">
+          <div class="page-context-box hidden" id="page-context-box">
+            <label for="page-layout-scope">نطاق التخطيط</label>
+            <select id="page-layout-scope" class="t-input"><option value="type">أساسي لكل صفحات هذا النوع</option><option value="entity">تخصيص العنصر المعاين فقط</option></select>
+            <p id="page-context-status" role="status" class="epanel__hint">جارٍ تحميل سياق الصفحة…</p>
+            <button id="page-scope-reset" type="button" class="btn-save-panel hidden">إزالة التخصيص والعودة للأساس</button>
+          </div>
+
+          <!-- صفحات أخرى (منتج/تصنيف/صفحة ثابتة/…) -->
+          <details class="structure hidden" id="product-structure" open>
+            <summary><i class="sicon-layout-grid-rearrange" aria-hidden="true"></i> هيكل الصفحة المختارة</summary>
+            <div class="structure__body">
+              <div class="ps-field">
+                <label for="ps-product">العنصر المعاين</label>
+                <select id="ps-product" class="t-input"></select>
+              </div>
+              <details class="sgroup" open>
+                <summary class="sgroup__head">الترويسة <span class="sgroup__src">Header</span></summary>
+                <div class="sgroup__body">
+                  <button type="button" class="structure__item" data-struct="header"><i class="sicon-settings" aria-hidden="true"></i> إعدادات الترويسة <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                </div>
+              </details>
+              <details class="sgroup" open>
+                <summary class="sgroup__head">أقسام الصفحة <span class="sgroup__src" id="ps-src">hooks</span></summary>
+                <div class="sgroup__body">
+                  <div class="structure__head">مناطق الثيم الثابتة</div>
+                  <div id="ps-zones"></div>
+                  <div id="ps-hook-box" class="flex flex-col gap-1.5">
+                    <div class="structure__head mt-2">موضع الأقسام في الصفحة</div>
+                    <select id="ps-hook" class="t-input" aria-label="موضع الأقسام"></select>
+                    <div class="structure__head mt-2">أقسام مضافة</div>
+                    <div id="ps-blocks"></div>
+                    <button type="button" class="btn-add-element" id="ps-add"><i class="sicon-add" aria-hidden="true"></i> إضافة قسم جديد</button>
+                    <button type="button" class="btn-save-panel" data-save-panel><i class="sicon-check-circle" aria-hidden="true"></i> حفظ التغييرات</button>
+                  </div>
+                  <p class="epanel__hint hidden" id="ps-no-hooks">لا مواضع أقسام (hooks) في هذه الصفحة — محتواها يأتي من قالب الثيم وإعداداته. اضبط خياراتها من «خيارات التصميم».</p>
+                </div>
+              </details>
+              <details class="sgroup" open>
+                <summary class="sgroup__head">التذييل <span class="sgroup__src">Footer</span></summary>
+                <div class="sgroup__body">
+                  <button type="button" class="structure__item" data-struct="support"><i class="sicon-settings" aria-hidden="true"></i> إعدادات التذييل <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                  <button type="button" class="structure__item" data-struct="contacts"><i class="sicon-headphones" aria-hidden="true"></i> قنوات دعم العملاء <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                  <button type="button" class="structure__item" data-struct="badge"><i class="sicon-file-badge" aria-hidden="true"></i> شهادة مركز الأعمال السعودي <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                  <button type="button" class="structure__item" data-struct="social"><i class="sicon-instagram" aria-hidden="true"></i> حسابات التواصل الاجتماعي <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                  <button type="button" class="structure__item" data-struct="apps"><i class="sicon-device-portrait" aria-hidden="true"></i> تطبيق المتجر <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                  <button type="button" class="structure__item" data-struct="footer-menus"><i class="sicon-list" aria-hidden="true"></i> قوائم التذييل <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                </div>
+              </details>
+              <details class="sgroup">
+                <summary class="sgroup__head">خيارات صفحات أخرى <span class="sgroup__src">twilight.json</span></summary>
+                <div class="sgroup__body">
+                  <button type="button" class="structure__item" data-struct="product"><i class="sicon-tag" aria-hidden="true"></i> خيارات صفحة المنتج <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                  <button type="button" class="structure__item" data-struct="groups"><i class="sicon-settings" aria-hidden="true"></i> كل مجموعات الإعدادات <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                </div>
+              </details>
+            </div>
+          </details>
+
+          <!-- الرئيسية -->
+          <details class="structure" id="structure-box" open>
+            <summary><i class="sicon-layout-grid-rearrange" aria-hidden="true"></i> هيكل الصفحة — كما في محرر سلة</summary>
+            <div class="structure__body">
+              <details class="sgroup" open>
+                <summary class="sgroup__head">الترويسة <span class="sgroup__src">Header</span></summary>
+                <div class="sgroup__body">
+                  <button type="button" class="structure__item" data-struct="header"><i class="sicon-settings" aria-hidden="true"></i> إعدادات الترويسة <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                </div>
+              </details>
+              <details class="sgroup" open>
+                <summary class="sgroup__head">أقسام الصفحة <span class="sgroup__src">component/list</span></summary>
+                <div class="sgroup__body">
+                  <p class="epanel__hint structure__note" id="home-source-note">أضف، رتّب، أخفِ، كرّر أو احذف — كما في محرر سلة تمامًا.</p>
+                  <div class="element-list" id="home-elements"></div>
+                  <button type="button" class="btn-add-element" id="btn-add-element">
+                    <i class="sicon-add" aria-hidden="true"></i> إضافة قسم جديد
+                  </button>
+                  <button type="button" class="btn-save-panel" data-save-panel><i class="sicon-check-circle" aria-hidden="true"></i> حفظ التغييرات</button>
+                  <button type="button" class="btn btn--sm btn-store-restore hidden" id="btn-home-restore"><i class="sicon-history" aria-hidden="true"></i> الرجوع لعناصر المتجر</button>
+                </div>
+              </details>
+              <details class="sgroup" open>
+                <summary class="sgroup__head">التذييل <span class="sgroup__src">Footer</span></summary>
+                <div class="sgroup__body">
+                  <button type="button" class="structure__item" data-struct="support"><i class="sicon-settings" aria-hidden="true"></i> إعدادات التذييل <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                  <button type="button" class="structure__item" data-struct="contacts"><i class="sicon-headphones" aria-hidden="true"></i> قنوات دعم العملاء <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                  <button type="button" class="structure__item" data-struct="badge"><i class="sicon-file-badge" aria-hidden="true"></i> شهادة مركز الأعمال السعودي <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                  <button type="button" class="structure__item" data-struct="social"><i class="sicon-instagram" aria-hidden="true"></i> حسابات التواصل الاجتماعي <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                  <button type="button" class="structure__item" data-struct="apps"><i class="sicon-device-portrait" aria-hidden="true"></i> تطبيق المتجر <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                  <button type="button" class="structure__item" data-struct="footer-menus"><i class="sicon-list" aria-hidden="true"></i> قوائم التذييل <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                </div>
+              </details>
+              <details class="sgroup">
+                <summary class="sgroup__head">خيارات صفحات أخرى <span class="sgroup__src">twilight.json</span></summary>
+                <div class="sgroup__body">
+                  <button type="button" class="structure__item" data-struct="product"><i class="sicon-tag" aria-hidden="true"></i> خيارات صفحة المنتج <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                  <button type="button" class="structure__item" data-struct="groups"><i class="sicon-settings" aria-hidden="true"></i> كل مجموعات الإعدادات <i class="sgo sicon-arrow-left" aria-hidden="true"></i></button>
+                </div>
+              </details>
+            </div>
+          </details>
+
+          <div class="element-library hidden" id="element-library">
+            <div class="library__head">
+              <strong tabindex="-1" id="library-title">إضافة قسم جديد</strong>
+              <span class="library__search-wrap"><i class="sicon-search" aria-hidden="true"></i>
+                <input id="library-search" aria-label="البحث في مكتبة الأقسام" class="library__search" type="search" placeholder="ابحث عن مكوّن…" autocomplete="off">
+              </span>
+              <button type="button" class="ce-back" id="btn-close-library" aria-label="العودة إلى أقسام الصفحة"><i class="sicon-arrow-right" aria-hidden="true"></i> رجوع</button>
+            </div>
+            <div class="library__grid" id="library-grid"></div>
+          </div>
+        </div>
+        <div class="component-editor hidden" id="component-editor">
+          <div class="component-editor__head">
+            <button type="button" class="ce-back" id="btn-ce-back"><i class="sicon-arrow-right" aria-hidden="true"></i> رجوع</button>
+            <span class="ce-ico" id="ce-icon"><i class="sicon-puzzle" aria-hidden="true"></i></span>
+            <strong id="ce-title" tabindex="-1">تعديل العنصر</strong>
+            <span class="ce-path" id="ce-path"></span>
+            <button type="button" class="ce-back ce-reset" id="btn-ce-reset" title="استعادة البيانات الافتراضية للعنصر"><i class="sicon-rotate" aria-hidden="true"></i> افتراضي</button>
+          </div>
+          <div class="component-editor__body" id="ce-body"></div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Store menus -->
+      <section class="epanel" data-panel="menus">
+        <div class="epanel__head">
+          <h2>قوائم المتجر</h2>
+          <p class="epanel__hint">القائمة الرئيسية (الهيدر) وقائمة روابط الفوتر — لغة المعاينة الحالية. تعديل محلي للمعاينة فقط؛ القوائم الحقيقية تُدار من لوحة سلة.</p>
+        </div>
+        <div class="epanel__body">
+          <div class="menu-editor" id="menu-editor-main"></div>
+          <div class="menu-editor" id="menu-editor-footer"></div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Design options -->
+      <section class="epanel" data-panel="design">
+        <div class="epanel__head">
+          <h2>خيارات تصميم الثيم</h2>
+          <p class="epanel__hint">الهوية · الألوان · الخطوط · خيارات العرض — من twilight.json مباشرة</p>
+        </div>
+        <div class="epanel__body">
+          <div id="branding-box"></div>
+          <div id="design-colors"></div>
+          <div id="design-fonts"></div>
+          <div id="design-settings" class="flex flex-col gap-3"></div>
+        </div>
+      </section>
+
+      <!-- Tab 4: Custom code -->
+      <section class="epanel" data-panel="code">
+        <div class="epanel__head">
+          <h2>التخصيص عبر الكود</h2>
+          <p class="epanel__hint">CSS/JS مخصص — يُرسل كـ theme.customization ويحقنه المحرك كما في الإنتاج</p>
+        </div>
+        <div class="epanel__body">
+          <div class="code-links">
+            <span><i class="sicon-code" aria-hidden="true"></i> CSS</span>
+            <span><i class="sicon-flash" aria-hidden="true"></i> JavaScript</span>
+            <a href="https://docs.salla.dev/twilight/react" target="_blank" rel="noopener noreferrer"><i class="sicon-rocket" aria-hidden="true"></i> وثائق Twilight React</a>
+          </div>
+          <div class="code-warn"><i class="sicon-alert" aria-hidden="true"></i> <span>تحذير: الكود المخصص يُطبق على جميع صفحات المتجر. رابط يبدأ بـ http يُحمَّل كملف خارجي. JavaScript يعمل في المعاينة فور التطبيق — اختبره بحذر.</span></div>
+          <label class="code-label" for="custom-css">CSS مخصص <span class="code-hint">theme.customization.css ← &lt;head&gt;</span></label>
+          <textarea id="custom-css" class="code-area" spellcheck="false" placeholder="/* مثال */
+.s-product-card-entry { border-radius: 16px; }"></textarea>
+          <label class="code-label" for="custom-js">JavaScript مخصص <span class="code-hint">theme.customization.js</span></label>
+          <textarea id="custom-js" class="code-area" spellcheck="false" placeholder="// مثال
+console.log('كود مخصص');"></textarea>
+          <button type="button" class="tb-btn tb-btn--primary" id="btn-apply-code"><i class="sicon-flash" aria-hidden="true"></i> تطبيق فوري</button>
+          <p class="epanel__hint flex items-center gap-1.5"><i class="sicon-keyboard text-sm leading-none" aria-hidden="true"></i> اختصار: <kbd>Ctrl</kbd>+<kbd>Enter</kbd> داخل المحرر للتطبيق.</p>
+        </div>
+      </section>
+
+      <section class="epanel" data-panel="preferences">
+        <div class="epanel__head">
+          <h2>إعدادات المحرر</h2>
+          <p class="epanel__hint">تفضيلات المعاينة لهذا المتصفح — لا تغيّر إعدادات الثيم أو المتجر.</p>
+        </div>
+        <div class="epanel__body">
+          <div class="editor-preference-card">
+            <h3><i class="sicon-computer" aria-hidden="true"></i> مظهر المعاينة</h3>
+            <div class="preview-scrollbar-setting">
+              <div>
+                <label for="preview-scrollbars-toggle">إظهار شريط التمرير داخل المعاينة</label>
+                <p id="preview-scrollbars-description">تحكّم في ظهوره بصريًا فقط؛ التمرير بالفأرة واللمس ولوحة المفاتيح يبقى متاحًا في الحالتين.</p>
+              </div>
+              <label class="ed-switch" for="preview-scrollbars-toggle">
+                <input type="checkbox" role="switch" id="preview-scrollbars-toggle" aria-describedby="preview-scrollbars-description preview-scrollbars-storage">
+                <span aria-hidden="true"></span>
+              </label>
+            </div>
+            <p id="preview-scrollbars-status" class="epanel__hint" role="status" aria-live="polite">شريط التمرير مخفي بصريًا</p>
+            <p id="preview-scrollbars-storage" class="epanel__hint">يُحفظ اختيارك في هذا المتصفح، ولا يؤثر على المتجر المنشور أو المعاينة المستقلة.</p>
+            <div class="preview-scrollbar-setting preview-bezel-setting">
+              <div>
+                <label for="device-bezel-toggle">إطار الجوال والتابلت حول المعاينة</label>
+                <p id="device-bezel-description">يحيط معاينة الجوال والتابلت بإطار جهاز وزوايا دائرية. أطفئه لترى الصفحة بحوافها فقط (المقاس نفسه).</p>
+              </div>
+              <label class="ed-switch" for="device-bezel-toggle">
+                <input type="checkbox" role="switch" id="device-bezel-toggle" aria-describedby="device-bezel-description">
+                <span aria-hidden="true"></span>
+              </label>
+            </div>
+            <p id="device-bezel-status" class="epanel__hint" role="status" aria-live="polite">إطار الجهاز ظاهر</p>
+            <div class="preview-scrollbar-setting preview-bezel-setting">
+              <div>
+                <label for="device-toolbar-toggle">شريط أدوات الجهاز فوق المعاينة</label>
+                <p id="device-toolbar-description">يعرض المقاس القياسي ونسبة التكبير (ملاءمة / 100%) وزر التدوير في معاينة الجوال والتابلت. عند إخفائه يبقى المقاس والاتجاه والتكبير الحالي كما هو.</p>
+              </div>
+              <label class="ed-switch" for="device-toolbar-toggle">
+                <input type="checkbox" role="switch" id="device-toolbar-toggle" aria-describedby="device-toolbar-description">
+                <span aria-hidden="true"></span>
+              </label>
+            </div>
+            <p id="device-toolbar-status" class="epanel__hint" role="status" aria-live="polite">شريط أدوات الجهاز ظاهر</p>
+          </div>
+          <div class="editor-preference-card">
+            <h3><i class="sicon-world" aria-hidden="true"></i> لغة المعاينة</h3>
+            <div class="mode-radios grid grid-cols-2" id="lang-radios">
+              <label><input type="radio" name="preview-lang" value="ar"> العربية (‎/ar‎)</label>
+              <label><input type="radio" name="preview-lang" value="en"> English (‎/en‎)</label>
+            </div>
+            <p class="epanel__hint">القوائم وعناوين الأقسام المترجمة تُحرَّر للغة المعاينة الحالية.</p>
+          </div>
+          <div class="editor-preference-card">
+            <h3><i class="sicon-flash" aria-hidden="true"></i> التنبيهات</h3>
+            <div class="preview-scrollbar-setting">
+              <div>
+                <label for="hot-toast-toggle">تنبيه عند كل تحديث فوري لملفات الثيم</label>
+                <p>رسالة قصيرة بأسماء الملفات التي رصدها Vite عند تعديلها.</p>
+              </div>
+              <label class="ed-switch" for="hot-toast-toggle"><input type="checkbox" role="switch" id="hot-toast-toggle"><span aria-hidden="true"></span></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 5: Preview & states -->
+      <section class="epanel" data-panel="states">
+        <div class="epanel__head">
+          <h2>المعاينة والنشر</h2>
+          <p class="epanel__hint">حالات الثيم والتصدير والمحاكاة — النشر الحقيقي يتم عبر سلة لاحقاً</p>
+        </div>
+        <div class="epanel__body">
+          <div class="hot-box" id="hot-box">
+            <h3><i class="sicon-flash" aria-hidden="true"></i> الرصد التلقائي (Vite HMR)</h3>
+            <p class="hot-box__desc">عدّل أي مكوّن في <b>app/</b> أو ترجمة في <b>locales/</b> أو <b>twilight.json</b> مباشرة — تتحدّث المعاينة فوراً دون إعادة تشغيل الخادم ودون فقد حالة الصفحة.</p>
+            <div class="hot-box__row" id="hot-stats-row">
+              <span>الحالة <b id="hot-status">يعمل</b></span>
+              <span>تحديثات مباشرة <b id="hot-count">0</b></span>
+              <span>آخر تحديث <b id="hot-last">—</b></span>
+            </div>
+            <ul class="hot-files" id="hot-files"></ul>
+          </div>
+
+          <div class="state-cards">
+            <div class="state-card is-active">
+              <i class="sicon-pencil" aria-hidden="true"></i>
+              <strong>مسودة</strong>
+              <span>الحالة الحالية — تعديل حر لهذه الجلسة فقط</span>
+            </div>
+            <div class="state-card">
+              <i class="sicon-floppy-disk" aria-hidden="true"></i>
+              <strong>محفوظ</strong>
+              <span>dev/data — تراه كل التبويبات والزحف والتصدير</span>
+            </div>
+            <div class="state-card">
+              <i class="sicon-cloud-upload" aria-hidden="true"></i>
+              <strong>منشور</strong>
+              <span>يتطلب رفع الثيم عبر بوابة سلة للشركاء</span>
+            </div>
+          </div>
+
+          <div class="stats-box" id="stats-box"></div>
+          <div class="stats-box sim-box" id="sim-box"></div>
+
+          <div class="states-actions">
+            <button type="button" class="tb-btn tb-btn--primary" id="btn-export2"><i class="sicon-file-download" aria-hidden="true"></i> تصدير الإعدادات (JSON)</button>
+            <button type="button" class="tb-btn tb-btn--ghost" id="btn-open-preview"><i class="sicon-share" aria-hidden="true"></i> فتح المعاينة في تبويب</button>
+          </div>
+
+          <div class="about-box">
+            <h3><i class="sicon-puzzle text-ed-primary" aria-hidden="true"></i> عن بيئة التطوير</h3>
+            <p>بيئة محلية — تعرض مكوّنات React الحقيقية للثيم بمحرك Twilight الرسمي (SSR على Node عبر Vite)، متصلة بمتجر سلة حي حقيقي كالمحرك الرسمي (دخول وسلة ومفضلة وعملة وطلبات في سلة نفسها)، أو محلية بلا اتصال مع محاكاة للسلة والدخول. لا Salla CLI ولا workerd.</p>
+            <p class="about-box__pages" id="about-pages"></p>
+          </div>
+        </div>
+      </section>
+
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- toast -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="import-file" accept=".json" class="hidden">
+<input type="file" id="upload-file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif,image/avif" class="hidden">
+
+
+<!-- اتصال سلة API -->
+<div class="compat-overlay hidden" id="api-overlay" role="dialog" aria-modal="true" aria-labelledby="api-title">
+  <div class="compat-panel api-panel">
+    <div class="compat-head">
+      <h2 id="api-title"><i class="sicon-settings" aria-hidden="true"></i> اتصال سلة API</h2>
+      <button type="button" class="tb-btn" id="api-close" aria-label="إغلاق نافذة الاتصال"><i class="sicon-cancel" aria-hidden="true"></i></button>
+    </div>
+    <div id="api-status" class="api-status" role="status">جارِ القراءة…</div>
+    <div class="api-fields">
+      <div class="setting-row">
+        <div class="setting-row__label" id="api-mode-label">وضع البيانات</div>
+        <div class="mode-radios" role="radiogroup" aria-labelledby="api-mode-label">
+          <label><input type="radio" name="api-mode" value="live"> متصل بمتجر سلة — حقيقي بالكامل كالمحرك الرسمي (دخول وسلة وعملة وبحث في سلة نفسها)</label>
+          <label><input type="radio" name="api-mode" value="record"> تسجيل (حي حقيقي + حفظ القراءات العامة كـ fixtures)</label>
+          <label><input type="radio" name="api-mode" value="mock"> محلي بلا اتصال (data/fixtures + محاكاة السلة والدخول)</label>
+        </div>
+      </div>
+      <div class="setting-row"><label class="setting-row__label" for="api-base">عنوان API الأساسي</label><input id="api-base" type="url" class="t-input font-mono text-2xs" dir="ltr" value="https://api.salla.dev/store/v1" readonly></div>
+      <div class="setting-row"><label class="setting-row__label" for="api-store-id">معرّف المتجر (Store-Identifier)</label><input id="api-store-id" type="text" class="t-input font-mono" dir="ltr" inputmode="numeric" placeholder="1510890315"></div>
+      <p class="epanel__hint api-note">رقم المتجر وحده كافٍ — <strong>لا حاجة إلى توكن مطوّر</strong>. <b>في الوضع الحي لا محاكاة إطلاقًا</b>، كالمحرك الرسمي: SDK سلة ونافذة الدخول (<code>accounts.salla.com</code>) يكلّمان <code>api.salla.dev</code> مباشرة، وطلبات المحرك تمر عبر وكيل الاستوديو الشفاف (بكل ترويساتها ومنها توكن العميل) لتطبيق إعدادات المحرر فقط. الدخول الحقيقي يتطلب فتح الاستوديو على <code dir="ltr">http://localhost:5180</code> (سلة لا تفتح نافذة الدخول إلا لصفحات localhost ونطاقاتها). المحاكاة المحلية في الوضع المحلي فقط.</p>
+    </div>
+    <div class="api-sync" id="api-sync"></div>
+    <details class="live-test-details" id="live-test-details">
+      <summary>نتيجة اختبار الاتصال الحي</summary>
+      <div id="live-test-results" role="status">لم يُنفّذ اختبار بعد. اضغط «اختبار الاتصال».</div>
+      <p class="epanel__hint mt-2">الاختبار يرسل GET حقيقيًا لإعدادات المتجر ويقيس زمن الاستجابة. عند الانقطاع ترجع الطلبات للبيانات المحلية فورًا مع فحص تلقائي دوري.</p>
+    </details>
+    <div class="compat-foot api-actions">
+      <button type="button" class="btn btn--primary" id="btn-api-save"><i class="sicon-floppy-disk" aria-hidden="true"></i> حفظ وتطبيق</button>
+      <button type="button" class="btn" id="btn-api-test"><i class="sicon-check-circle" aria-hidden="true"></i> اختبار الاتصال</button>
+      <button type="button" class="btn" id="btn-api-sync"><i class="sicon-sync" aria-hidden="true"></i> مزامنة الآن</button>
+      <button type="button" class="btn" id="btn-api-restore"><i class="sicon-history" aria-hidden="true"></i> استرجاع نسخة</button>
+    </div>
+  </div>
+</div>
+
+<div class="compat-overlay hidden" id="gallery-overlay" role="dialog" aria-modal="true" aria-label="معرض الصور">
+  <div class="compat-panel gallery-panel">
+    <div class="compat-head">
+      <h2><i class="sicon-image" aria-hidden="true"></i> المعرض — اختر صورة</h2>
+      <button type="button" class="tb-btn" id="gallery-close" aria-label="إغلاق المعرض"><i class="sicon-cancel" aria-hidden="true"></i></button>
+    </div>
+    <input id="gal-search" class="t-input gal-search" type="search" placeholder="بحث بالاسم أو المجموعة…" aria-label="بحث في المعرض">
+    <div id="gal-grid" class="gal-grid"></div>
+  </div>
+</div>
+
+<div class="compat-overlay hidden" id="product-picker-overlay" role="region" aria-labelledby="pp-title">
+  <div class="compat-panel api-panel pp-panel">
+    <div class="compat-head">
+      <h2 id="pp-title"><i class="sicon-tag" aria-hidden="true"></i> اختيار منتجات من الكتالوج</h2>
+      <button type="button" class="tb-btn" id="pp-close" aria-label="العودة دون تطبيق الاختيار"><i class="sicon-arrow-right" aria-hidden="true"></i></button>
+    </div>
+    <div class="pp-bar">
+      <span class="library__search-wrap"><i class="sicon-search" aria-hidden="true"></i>
+        <input id="pp-search" aria-label="البحث في الكتالوج" class="library__search" type="search" placeholder="ابحث بالاسم أو المعرّف…" autocomplete="off">
+      </span>
+      <span class="pp-count" id="pp-count" aria-live="polite">0 محدد</span>
+    </div>
+    <p id="pp-error" class="picker-error hidden" role="status" aria-live="polite"></p>
+    <div class="pp-grid" id="pp-grid" role="group" aria-label="عناصر الكتالوج"></div>
+    <div class="pp-foot">
+      <button type="button" class="btn btn--sm" id="pp-clear">إفراغ التحديد</button>
+      <span class="flex-1"></span>
+      <button type="button" class="btn btn--sm" id="pp-cancel">إلغاء</button>
+      <button type="button" class="btn btn--sm btn--primary" id="pp-apply">تطبيق</button>
+    </div>
+  </div>
+</div>
+
+<div class="compat-overlay hidden" id="group-settings-overlay" role="dialog" aria-modal="true" aria-labelledby="gs-title">
+  <div class="compat-panel api-panel">
+    <div class="compat-head">
+      <h2 id="gs-title"><i class="sicon-settings" aria-hidden="true"></i> إعدادات</h2>
+      <button type="button" class="tb-btn" id="gs-close" aria-label="إغلاق نافذة الإعدادات"><i class="sicon-cancel" aria-hidden="true"></i></button>
+    </div>
+    <p class="epanel__hint gs-sub">خيارات هذه المجموعة من twilight.json — تُحفظ مع الإعدادات وتُطبق على المعاينة فورًا.</p>
+    <div id="gs-body" class="gs-body"></div>
+  </div>
+</div>
+
+<div class="compat-overlay hidden" id="icon-overlay" role="dialog" aria-modal="true" aria-label="معرض الأيقونات">
+  <div class="compat-panel gallery-panel">
+    <div class="compat-head">
+      <h2><i class="sicon-star" aria-hidden="true"></i> اختر أيقونة (خط أيقونات سلة)</h2>
+      <button type="button" class="tb-btn" id="icon-close" aria-label="إغلاق معرض الأيقونات"><i class="sicon-cancel" aria-hidden="true"></i></button>
+    </div>
+    <input id="icon-search" class="t-input gal-search" type="search" placeholder="بحث باسم الأيقونة… مثال: bag، store، calendar" aria-label="بحث في الأيقونات">
+    <div id="icon-grid" class="icon-grid"></div>
+  </div>
+</div>
+
+<div class="compat-overlay hidden" id="compat-overlay" role="dialog" aria-modal="true" aria-labelledby="compat-title">
+  <div class="compat-panel">
+    <div class="compat-head">
+      <h2 id="compat-title"><i class="sicon-check-circle" aria-hidden="true"></i> فحص توافق الثيم</h2>
+      <button type="button" class="tb-btn" id="compat-close" aria-label="إغلاق نافذة الفحص"><i class="sicon-cancel" aria-hidden="true"></i></button>
+    </div>
+    <p class="compat-sub">يتحقق من أن الثيم وما يحرره الاستوديو مطابقان للعقود التي يبني عليها محرك Twilight React ومحرر سلة (Partners Portal): فحص twilight.json الرسمي من المحرك، تسجيل كل مكوّن مخصص في registerHomeComponents، الإعدادات المستهلكة في الكود، وسلامة الحالة المحفوظة قبل الرفع.</p>
+    <ul class="compat-list" id="compat-list"></ul>
+    <div class="compat-foot" id="compat-foot"></div>
+  </div>
+</div>
+<script type="module" src="/editor/js/editor.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,197 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/products/95914169/details",
+    "query": "with%5B%5D=brand&with%5B%5D=bundle&with%5B%5D=category&with%5B%5D=images&with%5B%5D=included_products&with%5B%5D=notify_availability&with%5B%5D=options&with%5B%5D=rating&with%5B%5D=skus&with%5B%5D=skus_availability&with%5B%5D=sold_quantity&with%5B%5D=tags",
+    "lang": "ar",
+    "scope": "[\"1510890315\",\"\",\"\",\"\",\"\",\"1658607655\",\"engine\"]"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "id": 95914169,
+      "sku": null,
+      "barcode": null,
+      "name": "كرسي مودرن بأرجل خشبية",
+      "description": "<p>شكل جميل وبسيط يناسب أي مكان في المنزل. يمكنك استكماله مع مكاتب أو وحدات أدراج أخرى من مجموعة MICKE لتوسيع مساحة العمل الخاصة بك. التصميم الذكي في الظهر يُخفي فوضى الأسلاك.</p><p><br></p><p>سطح طاولة ممتد يجعل من السهل إنشاء مساحة عمل لشخصين.</p><p><br></p><p>مخارج أسلاك وحجيرة في الظهر؛ تحفظ الأسلاك والتوصيلات بعيداً عن الأعين ولكن في متناول اليد.</p><p>يمكن تركيب الأرجل على اليمين أو اليسار حسب الحاجة.</p><p><br></p><p>يأتي الظهر بتشطيب كامل مما يسمح بوضع المنتج في منتصف الغرفة.</p><p>كوابح إيقاف تمنع الدرج من أن يُسحب للخارج أكثر من اللازم.</p><p><br></p><p><span style=\"color: rgb(19, 19, 19);\">رقم المنتج</span></p><p><strong style=\"color: rgb(48, 48, 48);\">GW4539854</strong></p><p><br></p><p><strong style=\"color: rgb(48, 48, 48);\">من الجيد معرفة ذلك</strong></p><p>تأكد من اتباع التعليمات المدونة في دليل المستخدم فيما يتعلق بشحن الأدوات الكهربائية . نوصيك بإبقاء مفتاح الطاقة على وضعية الإطفاء عندما لا تكون ملازماً للأدوات الكهربائية لفترة طويلة.</p><p><br></p><p><strong>سطح طاولة/ لوح جانبي/ لوح قعر:</strong></p><p>خشب مضغوط, لوح خشب حبيبي-ولوح مضغوط مع حشوة من ورق كرتون مقوى (ورق معاد التدوير 100%), لوح مضغوط, طلاء أكريليك, حواف بلاستيكية, حواف بلاستيكية</p><p><br></p><p><img src=\"https://cdn.salla.sa/qAyGK/GJJPFtyviHSByOp40wyOVR3kkWeGm63nnFyFWQXG.jpg\"></p><p><br></p><p><br></p><p><strong>رِجل داعمة:</strong></p><p>لوح مضغوط, طلاء أكريليك, حواف بلاستيكية, حواف بلاستيكي</p><p><br></p><p><strong>مجمع أسلاك/ عارضة خلفية/ رف/ واجهة:</strong></p><p>خشب مضغوط, ورق فويل, حواف بلاستيكية, حواف بلاستيكية</p><p><br></p><p><strong>جانب درج/ خلفية درج:</strong></p><p>ورق فويل</p><p><br></p><p><strong>قعر درج:</strong></p><p>لوح مضغوط, طلاء أكريليك</p><p><br></p><p><strong>رجل:</strong></p><p>فولاذ, طلاء راتنج/بوليستر</p><p><br></p><p><strong style=\"color: rgb(25, 25, 25);\">رعاية</strong></p><p>امسحي بقطعة قماش نظيفة ورطبة.</p><p>يجب التحقق بانتظام من أن جميع أدوات التثبيت مربوطة بإحكام وإعادة ربطها عند الضرورة.</p><p><br></p><p><br></p><p><strong>المقاسات</strong></p><p><img src=\"https://cdn.salla.sa/qAyGK/cgXiM3Kz2f3oyNzcOYW2oyjM3HbTgoRDzoi3EXUm.jpg\"></p>",
+      "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/كرسي-مودرن-بأرجل-خشبية/p95914169",
+      "promotion_title": "جديد",
+      "subtitle": null,
+      "type": "product",
+      "status": "sale",
+      "price": 120,
+      "base_currency_price": {
+        "currency": "SAR",
+        "amount": 120
+      },
+      "sale_price": 0,
+      "regular_price": 120,
+      "starting_price": null,
+      "quantity": -1,
+      "max_quantity": 55,
+      "discount_ends": null,
+      "is_taxable": false,
+      "has_read_more": true,
+      "can_add_note": false,
+      "can_show_remained_quantity": false,
+      "can_upload_file": false,
+      "has_custom_form": false,
+      "has_metadata": false,
+      "is_on_sale": false,
+      "is_hidden_quantity": false,
+      "is_available": true,
+      "is_out_of_stock": false,
+      "is_require_shipping": true,
+      "is_free_shipping": false,
+      "supports_pickup": true,
+      "supports_delivery": true,
+      "is_wallet_gift_card": false,
+      "giftable": true,
+      "weight": "٢٢ كجم",
+      "calories": null,
+      "image": {
+        "url": "https://cdn.salla.sa/mQgZlG/GHE55jhX5K4Ho74DbmmyiQTNpn84XXmtP8jt7izu.jpg",
+        "alt": "كرسي مودرن بأرجل خشبية"
+      },
+      "currency": "SAR",
+      "has_size_guide": false,
+      "has_preorder_campaign": false,
+      "preorder": null,
+      "gtin": "",
+      "mpn": "",
+      "brand": {
+        "id": "هاي/brand-1146128145",
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/هاي/brand-1146128145",
+        "name": "هاي",
+        "logo": "https://cdn.salla.sa/mQgZlG/hz0de0ALihzWnLGMUatUE9UvdLMW8kj4YPO2ddNL.jpg",
+        "description": "هاي هي شركة تصنيع أثاث فاخرة تأسست في الولايات المتحدة، مع التركيز على الجودة والتصميمات الفاخرة لتلبية أذواق العملاء المتطلبة. تقدم باسيت تجربة تسوق فريدة من نوعها لأولئك الذين يبحثون عن أثاث يجمع بين الأناقة والراحة."
+      },
+      "bundle": null,
+      "category": {
+        "name": "المنزل",
+        "id": 600759148,
+        "sub_categories": [
+          {
+            "name": "غرفة الجلوس",
+            "id": 1683407280,
+            "sub_categories": null,
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/غرفة-الجلوس/c1683407280",
+            "icon": "sicon-store",
+            "image": "https://cdn.salla.sa/mQgZlG/6B1mo6ln3I6tq5QbzZUqitQ4iIVtgHUWUsqahwcn.jpg"
+          },
+          {
+            "name": "غرفة الأطفال",
+            "id": 909369521,
+            "sub_categories": null,
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/غرفة-الأطفال/c909369521",
+            "icon": "sicon-store",
+            "image": "https://cdn.salla.sa/mQgZlG/OgRHf1bLEuMiw3kODgE6cuHyE46QuQqYSNYPD7Ja.jpg"
+          },
+          {
+            "name": "غرفة الطعام",
+            "id": 1575300787,
+            "sub_categories": null,
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/غرفة-الطعام/c1575300787",
+            "icon": "sicon-store",
+            "image": "https://cdn.salla.sa/mQgZlG/W1vwu9rGZ1mdIjqAju7gU2A3G0UyGx1HIXm5OJZC.jpg"
+          },
+          {
+            "name": "غرفة النوم",
+            "id": 801263036,
+            "sub_categories": null,
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/غرفة-النوم/c801263036",
+            "icon": "sicon-store",
+            "image": "https://cdn.salla.sa/mQgZlG/tgvXJ8A8QO3D0iAyQJAz7097dkF9FqQbNzSVbwN8.jpg"
+          },
+          {
+            "name": "أماكن خارجية",
+            "id": 2041539773,
+            "sub_categories": null,
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/أماكن-خارجية/c2041539773",
+            "icon": "sicon-store",
+            "image": "https://cdn.salla.sa/mQgZlG/MHBAGv5VOi1theuIX8ubULoAqZcOeZVKgOyWL272.jpg"
+          },
+          {
+            "name": "المدخل",
+            "id": 1265994686,
+            "sub_categories": null,
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/المدخل/c1265994686",
+            "icon": "sicon-store",
+            "image": "https://cdn.salla.sa/mQgZlG/npbuqRQbG8msyULgJ7Riv0nykldCHkxMk2c6LDza.jpg"
+          }
+        ],
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/المنزل/c600759148",
+        "icon": "sicon-store",
+        "image": "https://cdn.salla.sa/mQgZlG/owRB3iDWYOdYpgQ0AzzKrkPGyGyiZlqjeqZ9qeiF.jpg"
+      },
+      "images": [
+        {
+          "id": 117094657,
+          "url": "https://cdn.salla.sa/mQgZlG/1OMQ5Mq3Fleb6T3ibOsqXjAgbambAFNbGhN2Xm38.jpg",
+          "main": true,
+          "three_d_image_url": "",
+          "alt": "كرسي مودرن بأرجل خشبية",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 117094646,
+          "url": "https://cdn.salla.sa/mQgZlG/H8a2dJGeSytGhylF7yEoT4wtuFhjvoBpQVYg5b3Y.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "كرسي مودرن بأرجل خشبية",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 117094648,
+          "url": "https://cdn.salla.sa/mQgZlG/tuaURAAJu371RJg8FbwU745cqUt19exQFsJgt2Xv.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "كرسي مودرن بأرجل خشبية",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 117094650,
+          "url": "https://cdn.salla.sa/mQgZlG/9luFFRSYrklFd9LrTAJ3QzF8Ob7WxrllD9r9Mxba.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "كرسي مودرن بأرجل خشبية",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 117094651,
+          "url": "https://cdn.salla.sa/mQgZlG/nVVJ2VI2GlChwirsSlelhBIhfZ9vHDhYdxH3ji2I.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "كرسي مودرن بأرجل خشبية",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        }
+      ],
+      "included_products": [],
+      "notify_availability": null,
+      "options": [],
+      "rating": null,
+      "skus": [],
+      "sold_quantity": null,
+      "tags": []
+    },
+    "loyalty_prize": null
+  },
+  "recorded_at": "2026-11-26T23:52:20.748Z"
+}

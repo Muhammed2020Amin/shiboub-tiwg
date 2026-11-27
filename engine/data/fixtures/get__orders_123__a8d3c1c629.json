@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/orders/123",
+    "query": "",
+    "lang": "ar"
+  },
+  "status": 400,
+  "body": {
+    "status": 400,
+    "success": false,
+    "error": {
+      "code": "token_not_provided",
+      "message": null
+    }
+  },
+  "recorded_at": "2026-11-05T00:18:42.580Z"
+}

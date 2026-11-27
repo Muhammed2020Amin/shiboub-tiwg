@@ -1,0 +1,44 @@
+# تشغيل شيبوب على استضافة حقيقية:
+#   cp .env.example .env   ← عدّل النطاق العام
+#   docker compose up -d --build
+#
+# STUDIO_ALLOWED_HOSTS إلزامي عمداً: بدون نطاقك العام تردّ المحرر وVite بـ 403
+# على كل طلب يحمل مضيفك (حُرص فعلياً — انظر DEPLOY.md قسم «المضيف والأصل»).
+name: shiboub
+
+services:
+  studio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: shiboub-studio:0.1.0
+    ports:
+      - "${HOST_PORT:-5180}:5180"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "5180" # داخل الحاوية ثابت؛ المنفذ الخارجي عبر HOST_PORT
+      STUDIO_ALLOWED_HOSTS: "${STUDIO_ALLOWED_HOSTS:?حدّد نطاقك العام في .env — مثال: shop.example.com}"
+      STUDIO_DATA_MODE: "${STUDIO_DATA_MODE:-live}" # live = اتصال حقيقي بسلة · mock = محاكاة محلية
+      SALLA_STORE_ID: "${SALLA_STORE_ID:-1510890315}"
+      NODE_OPTIONS: "--max-old-space-size=1536"
+      STUDIO_VERBOSE: "${STUDIO_VERBOSE:-0}"
+    volumes:
+      # الأسرار (0600) وبيانات الاشتغال (fixtures/theme-state/uploads/backups) خارج الصورة.
+      - studio-secrets:/app/engine/.secrets
+      - studio-data:/app/engine/data
+    restart: unless-stopped
+    mem_limit: 2gb
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5180/api-studio/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+
+volumes:
+  studio-secrets:
+  studio-data:

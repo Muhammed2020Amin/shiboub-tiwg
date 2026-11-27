@@ -1,0 +1,43 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/cart/3263990716479148272",
+    "query": "",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "cart": {
+        "items": [],
+        "options": [],
+        "id": "3263990716479148272",
+        "real_shipping_cost": 0,
+        "sub_total": 0,
+        "total_discount": 0,
+        "discount": 0,
+        "total": 0,
+        "count": 0,
+        "store_id": 1510890315,
+        "loyalty": {
+          "prize": null,
+          "customer_points": null
+        },
+        "options_total": 0,
+        "service_fees": [],
+        "tax_amount": 0,
+        "gift": {
+          "enabled": false,
+          "text": "أحلى هدية لأعظم إنسان",
+          "type": "digital"
+        },
+        "has_shipping": false,
+        "should_refresh": false
+      },
+      "googleTags": []
+    }
+  },
+  "recorded_at": "2026-11-05T00:23:45.033Z"
+}

@@ -1,0 +1,53 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/apps/snippets",
+    "query": "",
+    "lang": "_app"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": [
+      {
+        "service": "viewed-product",
+        "id": "1102023160",
+        "app_id": "18835730",
+        "app_slug": "viewed-product",
+        "status": "enabled",
+        "snippets": [
+          {
+            "place": "before_body",
+            "content": "<script type=\"text/javascript\">\n  Salla.onReady(() => {\nconst latestProduct = {\nname: 'latest-product', \ntrack: function(event, payload) {\n  if (event !== 'Product Viewed') return;\n\n  const pageId = salla.config.get('page').id;\n      console.log('pageId:', pageId, 'is product.single?', salla.url.is_page('product.single'));\n  \n      if (!pageId || !salla.url.is_page('product.single')) return;\n  \n      const storageKey = 's-viewed-products-' + salla.config.get('store')?.id;\n  \n      let existingIds = salla.storage.get(storageKey);\n      console.log('before get:', existingIds, 'type:', typeof existingIds);\n  \n      if (typeof existingIds === 'string') {\n        try { existingIds = JSON.parse(existingIds); } catch { existingIds = []; }\n      }\n      if (!Array.isArray(existingIds)) existingIds = [];\n  \n      const pid = String(pageId);\n      const filteredIds = existingIds.filter(id => String(id) !== pid);\n      filteredIds.unshift(pid);\n  \n      salla.storage.set(storageKey, filteredIds);\n  \n      console.log('after set:', salla.storage.get(storageKey));\n}, \npage:()=>{}};\nSalla.analytics.registerTracker(latestProduct);\n  });\n</script>",
+            "url": null,
+            "customer_parameters": []
+          },
+          {
+            "place": "before_body",
+            "content": "<script type=\"text/javascript\">\n  Salla.onReady(() => {\n    (() => {\n      \n      const allowed_pages = [\"thank-you\"]; \n      const title = {\"ar\":\"شاهدتها مؤخرا\",\"en\":\"watched it recently\"};\n      const limit = \"32\";\n      const lang = salla.config.get('user')?.language_code || 'ar';\n\n      const injectSection = () => {\n        console.log(\"allowed_pages:\", allowed_pages);\n        console.log(\"title:\", title[lang]);\n        console.log(\"limit:\", limit);\n\n        const slug = salla.config.get(\"page\")?.slug;\n        if (!allowed_pages.includes(slug)) return null;\n\n        let section = document.getElementById(\"viewed-section\");\n        if (section) return section;\n\n        const footer = document.querySelector(\".store-footer\");\n        if (!footer) return null;\n\n        const html = `\n          <section id=\"viewed-section\" class=\"s-block container mt-6 sm:mt-8\">\n            <div class=\"s-block__title\">\n              <div class=\"right-side\">\n                <h2>${title[lang]}</h2>\n              </div>\n            </div>\n\n            <salla-products-slider autoplay id=\"viewed-products-list\" source=\"selected\" limit=\"${limit}\"></salla-products-slider>\n          </section>\n        `;\n\n        footer.insertAdjacentHTML(\"beforebegin\", html);\n        return document.getElementById(\"viewed-section\");\n      };\n\n      const initViewedProducts = () => {\n        const section = document.getElementById(\"viewed-section\");\n        const list = document.getElementById(\"viewed-products-list\");\n\n        if (!section || !list) return;\n\n        if (!window.salla?.storage || !window.salla?.config) {\n          section.style.display = \"none\";\n          return;\n        }\n\n        const storeId = salla.config.get(\"store\")?.id;\n        const key = \"s-viewed-products-\" + storeId;\n\n        const products = salla.storage.get(key) || [];\n        const currentProductId = salla.config.get(\"page\")?.id;\n\n        if (!Array.isArray(products) || products.length === 0) {\n          section.style.display = \"none\";\n          return;\n        }\n\n        const filteredProducts = currentProductId\n          ? products.filter((product) => {\n              const productId = (product && product.id) ? product.id : product;\n              return String(productId) !== String(currentProductId);\n            })\n          : products;\n\n        if (filteredProducts.length === 0) {\n          section.style.display = \"none\";\n          return;\n        }\n        \n        const limitedProducts = filteredProducts.slice(0, 32);\n\n        list.setAttribute(\"source-value\", JSON.stringify(limitedProducts));\n        section.style.display = \"\";\n      };\n\n      const run = () => {\n        const section = injectSection();\n        if (!section) return;\n        initViewedProducts();\n      };\n\n      if (document.readyState === \"loading\") {\n        document.addEventListener(\"DOMContentLoaded\", run);\n      } else {\n        run();\n      }\n    })();\n  });\n</script>",
+            "url": null,
+            "customer_parameters": []
+          }
+        ]
+      },
+      {
+        "service": "reviews-translator",
+        "id": "1496036480",
+        "app_id": "691365818",
+        "app_slug": "reviews-translator",
+        "status": "enabled",
+        "snippets": [
+          {
+            "place": "before_body",
+            "content": "",
+            "url": "https://cdn.portal.files.salla.network/snippets/dev/691365818/198903744.js?t=1793838433",
+            "id": 10158,
+            "customer_parameters": []
+          }
+        ]
+      }
+    ]
+  },
+  "recorded_at": "2026-11-05T00:27:13.563Z"
+}

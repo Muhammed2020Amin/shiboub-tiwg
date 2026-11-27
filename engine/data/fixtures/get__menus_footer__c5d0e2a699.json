@@ -1,0 +1,64 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/menus/footer",
+    "query": "lang=ar&store_id=1510890315",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": [
+      {
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog",
+        "title": "المدونة",
+        "order": 0,
+        "target": "_self"
+      },
+      {
+        "id": "فريق-العمل/page-153787377",
+        "title": "فريق العمل",
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/فريق-العمل/page-153787377",
+        "order": 1,
+        "target": "_self"
+      },
+      {
+        "id": "عن-المتجر/page-1061977328",
+        "title": "عن المتجر",
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/عن-المتجر/page-1061977328",
+        "order": 2,
+        "target": "_self"
+      },
+      {
+        "id": "تواصل-معنا/page-886888947",
+        "title": "تواصل معنا",
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/تواصل-معنا/page-886888947",
+        "order": 3,
+        "target": "_self"
+      },
+      {
+        "id": "سياسة-الاستخدام-والخصوصية/page-1102913525",
+        "title": "سياسة الاستخدام والخصوصية",
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/سياسة-الاستخدام-والخصوصية/page-1102913525",
+        "order": 4,
+        "target": "_self"
+      },
+      {
+        "id": "كيف-يمكن-مساعدتك/page-2135283867",
+        "title": "كيف يمكن مساعدتك",
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/كيف-يمكن-مساعدتك/page-2135283867",
+        "order": 6,
+        "target": "_self"
+      },
+      {
+        "id": "صفحة-html/page-4384419",
+        "title": "صفحة HTML",
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/صفحة-html/page-4384419",
+        "order": 7,
+        "target": "_self"
+      }
+    ]
+  },
+  "recorded_at": "2026-11-05T00:29:01.710Z"
+}

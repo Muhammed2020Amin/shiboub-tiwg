@@ -1,0 +1,9 @@
+{
+  "_comment": "قيم إعدادات الثيم المحفوظة من محرر الاستوديو — تُطبَّق فوق theme.settings/color/font لرد store/settings.",
+  "revision": 58,
+  "updated_at": "2026-11-25T21:57:43.183Z",
+  "settings": {},
+  "color": {},
+  "font": null,
+  "customization": {}
+}

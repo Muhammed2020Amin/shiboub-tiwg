@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/loyalty",
+    "query": "",
+    "lang": "ar"
+  },
+  "status": 400,
+  "body": {
+    "status": 400,
+    "success": false,
+    "error": {
+      "code": 400,
+      "message": "نظام الولاء غير متاح مؤقتًا."
+    }
+  },
+  "recorded_at": "2026-11-05T21:38:30.610Z"
+}

@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/component/list",
+    "query": "show_in=pages",
+    "lang": "en"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": []
+  },
+  "recorded_at": "2026-11-18T21:24:26.132Z"
+}

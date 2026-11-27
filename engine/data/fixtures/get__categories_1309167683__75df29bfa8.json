@@ -1,0 +1,35 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/categories/1309167683",
+    "query": "",
+    "lang": "en"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "id": "QlayPG",
+      "id_": 1309167683,
+      "name": "اكسسورات",
+      "url": "https://demostore.salla.sa/en/dev-vgckq3fssfhjewwi/اكسسورات/c1309167683",
+      "icon": "sicon-store",
+      "image": "https://cdn.salla.sa/mQgZlG/uoE6TbBZZQxS8Dlp8Ca7exuQGZupLnK9AOpRsUGt.jpg",
+      "sub_categories": [
+        {
+          "id": "evbOyd",
+          "id_": 466976588,
+          "name": "هداياهدايا",
+          "url": "https://demostore.salla.sa/en/dev-vgckq3fssfhjewwi/هداياهدايا/c466976588",
+          "icon": "sicon-store",
+          "image": "https://cdn.salla.sa/mQgZlG/6qROKyq7JiuoIc7dKtuem1AJdV3wHfdPXfbKs8Ma.jpg",
+          "sub_categories": [],
+          "items": null
+        }
+      ],
+      "items": null
+    }
+  },
+  "recorded_at": "2026-11-18T21:24:57.714Z"
+}

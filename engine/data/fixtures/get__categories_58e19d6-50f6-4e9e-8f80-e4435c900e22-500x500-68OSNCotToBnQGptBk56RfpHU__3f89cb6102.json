@@ -1,0 +1,28 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/categories/58e19d6-50f6-4e9e-8f80-e4435c900e22-500x500-68OSNCotToBnQGptBk56RfpHUF7FQ7JM4Ym87IIg.jpg",
+    "query": "",
+    "lang": "ar"
+  },
+  "status": 410,
+  "body": {
+    "status": 410,
+    "success": false,
+    "error": {
+      "code": "error",
+      "message": "المحتوى الذي تحاول الوصول له لم يعد متاحاً",
+      "error": {
+        "events": {
+          "twilight::api": [],
+          "page.view": {
+            "route": "api.categories.list",
+            "link": "https://salla.sa/api/v1/categories/58e19d6-50f6-4e9e-8f80-e4435c900e22-500x500-68OSNCotToBnQGptBk56RfpHUF7FQ7JM4Ym87IIg.jpg",
+            "fingerprint": "b20e5238c4a2cf9e01ecc005b12fe8d488433c67"
+          }
+        }
+      }
+    }
+  },
+  "recorded_at": "2026-11-05T00:23:33.089Z"
+}

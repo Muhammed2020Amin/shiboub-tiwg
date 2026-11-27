@@ -1,0 +1,242 @@
+// عميل الاستوديو في المتصفح — يُحقن في نهاية <body> لكل صفحة SSR (React 19 يتجاهل الوسوم
+// غير المتوقعة في head/body أثناء الترطيب). نظير dev-assets/hot-client.js في shiboub-twig.
+//
+//  1) نقل واعٍ بالوضع: live/record إلى سلة، وmock بمحاكاة محلية وحظر كتابة صريح.
+//  2) جلسة المحرر: draftId لكل تبويب (sessionStorage) ← ترويسة x-studio-draft على طلبات Store API.
+//  3) SSE (‎/api-editor/events‎): عند تغيّر المحفوظ/المسودة نحدّث الصفحة في مكانها
+//     (queryClient.invalidateQueries + router.invalidate) بلا إعادة تحميل.
+//  4) جسر المحرر (postMessage): إبلاغ المسار الحالي، التمرير لعنصر في الرئيسية، التحديث عند الطلب.
+import { installStudioTransport } from '/__studio/client/transport.js';
+
+const ORIGIN = location.origin;
+let runtime = { mode: 'mock' };
+try {
+  const config = JSON.parse(document.getElementById('studio-runtime-config')?.textContent || '{}');
+  if (['mock', 'live', 'record'].includes(config.mode)) runtime = config;
+} catch { /* Conservative offline policy if bootstrap data is malformed. */ }
+const DRAFT_HEADER = 'x-studio-draft';
+const DRAFT_KEY = 'studio:draft';
+const MSG = 'studio:editor';
+const inEditorFrame = (() => {
+  try {
+    return window.parent !== window && !!window.frameElement?.hasAttribute('data-twilight-editor');
+  } catch {
+    return false;
+  }
+})();
+
+// ───────────── 1) SDK سلة ─────────────
+// توصيات المتصفح تمر عبر وكيل محلي ثابت: حي في live/record وفارغ معلَّم في mock.
+// recommendations.api لا يمر عبر store/settings (المحرك يمرر قائمة مفاتيح محددة) فيبقى افتراضيًا
+// api.salla.dev — config.merge في init سطحي و initData بلا هذا المفتاح، فالضبط المبكر يبقى.
+const RECO_API = `${ORIGIN}/recommendations/v1`;
+function patchSdkConfig() {
+  try {
+    const cfg = window.salla?.config;
+    if (!cfg?.set) return false;
+    if (cfg.get?.('recommendations.api') !== RECO_API) cfg.set('recommendations.api', RECO_API);
+    return true;
+  } catch {
+    return false;
+  }
+}
+(function waitForSdk(tries = 0) {
+  if (!patchSdkConfig() && tries < 200) setTimeout(() => waitForSdk(tries + 1), 25);
+})();
+window.addEventListener('twilight::initiated', patchSdkConfig, { once: true });
+
+// ───────────── 2) جلسة المسودة ─────────────
+function myDraft() {
+  try {
+    const fromUrl = new URLSearchParams(location.search).get('_draft');
+    if (fromUrl) sessionStorage.setItem(DRAFT_KEY, fromUrl);
+    return sessionStorage.getItem(DRAFT_KEY);
+  } catch {
+    return null;
+  }
+}
+const ssrHadDraft = new URLSearchParams(location.search).has('_draft');
+
+// GET and write requests use the same mode policy. Live/record pass through;
+// mock blocks external writes explicitly (409), while local simulation remains available.
+const blocked = (window.__studioBlocked = []);
+installStudioTransport({
+  origin: ORIGIN,
+  getMode: () => runtime.mode,
+  getDraft: myDraft,
+  onBlocked: (entry) => {
+    blocked.push(entry);
+    if (blocked.length > 100) blocked.shift();
+  },
+});
+
+// Ready is an explicit TanStack first-render acknowledgement, not SDK presence.
+async function readyRouter() {
+  if (!window.__STUDIO_ROUTER_LIFECYCLE__) {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { clearInterval(poll); reject(new Error('Studio router is unavailable')); }, 30_000);
+      const poll = setInterval(() => {
+        if (!window.__STUDIO_ROUTER_LIFECYCLE__) return;
+        clearInterval(poll); clearTimeout(timer); resolve();
+      }, 25);
+    });
+  }
+  const lifecycle = window.__STUDIO_ROUTER_LIFECYCLE__;
+  await lifecycle.ready;
+  return lifecycle.router;
+}
+
+// ───────────── 3) التحديث في المكان ─────────────
+let refreshTimer = null;
+let refreshing = null;
+function scheduleRefresh(reason) {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => void refresh(reason), 80);
+}
+async function refresh(reason) {
+  if (refreshing) return refreshing;
+  const started = performance.now();
+  refreshing = (async () => {
+    try {
+      const router = await readyRouter();
+      const qc = router.options.context?.queryClient;
+      // store/settings و home/components يُحمّلان بـ ensureQueryData داخل beforeLoad/loader بلا مراقب.
+      // invalidateQueries يعلّمهما قديمين فقط و ensureQueryData يعيد النسخة القديمة، و refetchQueries
+      // يتخطاهما لأن الاستعلامات المُرطّبة من SSR بلا queryFn في المتصفح. لذا نزيلهما من الذاكرة
+      // فيجلبهما ensureQueryData من جديد (عبر shim الـ fetch ← x-studio-draft) عند router.invalidate.
+      // menus: قوائم الهيدر/الفوتر قد تأتي من طبقة المحرر (لوحة القوائم) — نفس معاملة store/home.
+      // أما ما له مراقب (useQuery) — مثل home/blocks لأقسام صفحات المنتج/التصنيف (PageBlocks تحمّلها في
+      // المتصفح فقط) — فإزالته تقطع المراقب عن الذاكرة فلا يُعاد جلبه أبدًا: يُبطل ويُعاد جلبه (المراقب يملك queryFn).
+      const shaped = (q) => ['store', 'home', 'menus'].includes(q.queryKey?.[0]);
+      const detached = (q) => shaped(q) && !(q.getObserversCount?.() > 0);
+      qc?.removeQueries?.({ predicate: detached });
+      await qc?.invalidateQueries?.({ predicate: (q) => !detached(q) });
+      await router.invalidate();
+      post({ kind: 'refreshed', reason, ms: Math.round(performance.now() - started), path: currentPath() });
+    } catch (err) {
+      console.warn('[studio] تعذّر التحديث؛ يمكن إعادة المحاولة من المحرر:', err);
+      post({ kind: 'refresh-error', reason, error: String(err?.message || err), path: currentPath() });
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+function connectEvents() {
+  if (typeof EventSource === 'undefined') return;
+  const es = new EventSource('/api-editor/events');
+  es.addEventListener('studio-config', (e) => {
+    try {
+      const next = JSON.parse(e.data);
+      if (!['mock', 'live', 'record'].includes(next.mode)) return;
+      runtime = next;
+      patchSdkConfig();
+      scheduleRefresh('mode');
+    } catch { /* Ignore malformed events; retain the last validated policy. */ }
+  });
+  window.addEventListener('pagehide', () => es.close(), { once: true });
+  es.addEventListener('theme-change', (e) => {
+    let evt = {};
+    try {
+      evt = JSON.parse(e.data);
+    } catch {}
+    const draft = myDraft();
+    if (evt.scope === 'draft' && evt.draftId && evt.draftId === draft) scheduleRefresh('draft');
+    else if (evt.scope === 'saved' && (!draft || evt.draftId === draft)) scheduleRefresh('saved');
+  });
+}
+
+// ───────────── 4) جسر المحرر ─────────────
+function currentPath() {
+  const u = new URL(location.href);
+  u.searchParams.delete('_draft');
+  return u.pathname + u.search + u.hash;
+}
+function post(message) {
+  if (!inEditorFrame) return;
+  window.parent.postMessage({ type: MSG, message }, ORIGIN);
+}
+window.addEventListener('message', (event) => {
+  if (event.origin !== ORIGIN || event.source !== window.parent || event.data?.type !== MSG) return;
+  const m = event.data.message || {};
+  if (m.kind === 'refresh') scheduleRefresh('editor');
+  else if (m.kind === 'focus-block') focusBlock(Number(m.index));
+  else if (m.kind === 'color-mode') setColorMode(m.mode === 'dark');
+  else if (m.kind === 'preferences') applyPreferences(m);
+  else if (m.kind === 'navigate' && typeof m.path === 'string' && m.path.startsWith('/')) {
+    // Reject protocol-relative URLs and keep editor messages same-origin.
+    const next = new URL(m.path, ORIGIN);
+    if (next.origin !== ORIGIN) return;
+    void readyRouter().then((router) => router.navigate({ href: next.pathname + next.search + next.hash }))
+      .catch((err) => console.warn('[studio] تعذّر التنقل:', err));
+  }
+});
+function focusBlock(index) {
+  const started = Date.now();
+  const find = () => {
+    const el = document.querySelector(`[data-home-block="${index}"]`);
+    if (!el) {
+      if (Date.now() - started < 2500) requestAnimationFrame(find);
+      return;
+    }
+    const prev = [el.style.outline, el.style.outlineOffset, el.style.scrollMarginTop];
+    el.style.scrollMarginTop = '80px';
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el.style.outline = '2px solid #0d9488';
+    el.style.outlineOffset = '-2px';
+    setTimeout(() => ([el.style.outline, el.style.outlineOffset, el.style.scrollMarginTop] = prev), 1400);
+  };
+  find();
+}
+// ── تفضيلات المعاينة من المحرر (لا تمس الثيم ولا المسودة) ──
+// الوضع الليلي: Tailwind darkMode:'class' ← الصنف dark على <html>، والمحرك يضيف color-mode-dark على body
+// حين theme.color.is_dark — نحاكي الاثنين معًا لمعاينة سريعة (القيمة الدائمة من لوحة التصميم).
+function setColorMode(dark) {
+  document.documentElement.classList.toggle('dark', dark);
+  document.body?.classList.toggle('color-mode-dark', dark);
+  document.body?.classList.toggle('color-mode-light', !dark);
+  try {
+    sessionStorage.setItem('studio:color-mode', dark ? 'dark' : 'light');
+  } catch {}
+  post({ kind: 'color-mode', dark });
+}
+function applyPreferences({ showScrollbars }) {
+  let st = document.getElementById('studio-preview-prefs');
+  if (!st) {
+    st = document.createElement('style');
+    st.id = 'studio-preview-prefs';
+    document.head.appendChild(st);
+  }
+  st.textContent = showScrollbars ? '' : 'html{scrollbar-width:none}html::-webkit-scrollbar{width:0;height:0}';
+}
+try {
+  if (inEditorFrame && sessionStorage.getItem('studio:color-mode') === 'dark') {
+    const apply = () => setColorMode(true);
+    if (document.body) apply();
+    else addEventListener('DOMContentLoaded', apply, { once: true });
+  }
+} catch {}
+
+function reportLocation() {
+  post({ kind: 'location', path: currentPath(), title: document.title, dark: document.documentElement.classList.contains('dark') });
+}
+
+void readyRouter().then((router) => {
+  reportLocation();
+  const unsubscribe = router.subscribe('onResolved', () => queueMicrotask(reportLocation));
+  window.addEventListener('pagehide', () => unsubscribe(), { once: true });
+  if (myDraft() && !ssrHadDraft) scheduleRefresh('draft-rehydrate');
+  post({ kind: 'ready', path: currentPath() });
+}).catch((err) => console.warn('[studio] لم يكتمل تجهيز الراوتر:', err));
+
+connectEvents();
+window.__STUDIO__ = {
+  version: 3, origin: ORIGIN, draft: myDraft, refresh, inEditorFrame,
+  ready: readyRouter, mode: () => runtime.mode,
+  navigate: async (href) => {
+    const next = new URL(href, ORIGIN);
+    if (next.origin !== ORIGIN) throw new Error('Studio navigation must stay same-origin');
+    return (await readyRouter()).navigate({ href: next.pathname + next.search + next.hash });
+  },
+};

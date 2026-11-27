@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/products/677709975/cashback-offer",
+    "query": "",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": []
+  },
+  "recorded_at": "2026-11-05T00:29:02.616Z"
+}

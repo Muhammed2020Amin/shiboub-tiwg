@@ -1,0 +1,364 @@
+// النواة المشتركة لمحرر الاستوديو (React) — الحالة، المسودة، التراجع/الإعادة، الحفظ، والتخاطب مع الإطار.
+//
+// نموذج الحالة (يطابق theme-state.mjs على الخادم):
+//   ED.state = { settings, color{primary,text,reverse_*,is_dark}, font{name,url,family_name},
+//                customization{css,js}, home{enabled, layout|null}, hooks{}, menus{header,footer}, store{} }
+// كل تعديل يمرّ عبر commit(): لقطة تراجع → تعديل نسخة العمل → دفع المسودة POST /api-editor/preview-state
+// (الإطار يتحدّث في مكانه عبر حدث theme-change: لا إعادة تحميل) → إعادة رسم اللوحات المعنية.
+
+export const $ = (s, root = document) => root.querySelector(s);
+export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+export const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const clone = (v) => (v === undefined ? undefined : structuredClone(v));
+export const isPlain = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+export const stripHtml = (s) => String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+export const debounce = (fn, ms = 250) => {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+};
+export const scalar = (v) => {
+  const first = Array.isArray(v) ? v[0] : v;
+  return first && typeof first === 'object' ? (first.value ?? first.key ?? first.id) : first;
+};
+/** شروط twilight.json (`conditions: [{id, operation, value}]`) — كما يقيّمها محرر سلة. */
+export function conditionsMet(field, valueOf) {
+  return (field.conditions ?? []).every(({ id, operation, value }) => {
+    const equal = String(scalar(valueOf(id))) === String(scalar(value));
+    if (operation === '=' || operation === '==') return equal;
+    if (operation === '!=') return !equal;
+    return true;
+  });
+}
+export function randomId(prefix, bytes = 12) {
+  const v = crypto.getRandomValues(new Uint8Array(bytes));
+  return prefix + Array.from(v, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+/** نص من قيمة قد تكون {ar,en} — بلغة المعاينة أولًا. */
+export const tr = (v, lang = ED.lang) => (isPlain(v) ? v[lang] ?? v.ar ?? v.en ?? Object.values(v)[0] ?? '' : v ?? '');
+
+/** منشئ عناصر صغير: h('div', {class, onclick, style:{…}}, ...children) */
+// ───────── تسمية أدوات التحكم برمجيًا (WCAG 1.3.1 / 4.1.2) ─────────
+// صفوف الإعداد تعرض عنوانًا مرئيًا (.setting-row__label) بجوار الأداة. نحوّل نصّه إلى <label for> أصلي للأداة
+// الأولى غير المسمّاة (اسم متاح + النقر على العنوان يركّز الأداة)، وبقية الأدوات في الصف تُربط به بـ aria-labelledby،
+// والتلميح وصفًا (aria-describedby). لا يمسّ أداة لها اسم مسبقًا (label/aria-label/aria-labelledby).
+let rowUid = 0;
+const CONTROLS = 'input:not([type=hidden]):not([type=file]), select, textarea';
+export function labelRow(row) {
+  const label = row?.querySelector(':scope > .setting-row__label');
+  if (!label) return row;
+  const ctrls = [...row.querySelectorAll(CONTROLS)].filter((c) => c.closest('.setting-row') === row
+    && !c.hasAttribute('aria-label') && !c.hasAttribute('aria-labelledby') && !c.labels?.length);
+  if (!ctrls.length) return row;
+  const idOf = (el, p) => (el.id ||= `${p}-${++rowUid}`);
+  // النص المباشر للعنوان فقط (دون * المطلوب وزر الاسترجاع والتلميح الصغير)
+  const words = [];
+  while (label.firstChild?.nodeType === Node.TEXT_NODE) words.push(label.firstChild), label.firstChild.remove();
+  let lid;
+  if (words.some((t) => t.textContent.trim())) {
+    const text = h('label', { class: 'setting-row__text', for: idOf(ctrls[0], 'ctl') }, ...words);
+    label.prepend(text);
+    lid = idOf(text, 'lbl');
+    ctrls.shift(); // الأولى مسمّاة الآن بـ <label for>
+  } else {
+    label.prepend(...words);
+    lid = idOf(label, 'lbl');
+  }
+  const hint = label.querySelector(':scope > small') || row.querySelector(':scope > .field-hint');
+  const hid = hint ? idOf(hint, 'hint') : null;
+  for (const c of row.querySelectorAll(CONTROLS)) {
+    if (c.closest('.setting-row') !== row) continue;
+    if (ctrls.includes(c)) c.setAttribute('aria-labelledby', lid);
+    if (hid && (ctrls.includes(c) || c.labels?.[0]?.id === lid) && !c.hasAttribute('aria-describedby')) c.setAttribute('aria-describedby', hid);
+  }
+  return row;
+}
+
+export function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style' && isPlain(v)) Object.assign(el.style, v);
+    else if (k === 'html') el.innerHTML = v;
+    else if (k.startsWith('on') && typeof v === 'function') el[k] = v;
+    else if (k in el && typeof v !== 'string') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  // أيقونات الخط زخرفية: محرف PUA في ::before يدخل في الاسم المتاح للزر (Chrome) ⇐ نخفيها عن قارئ الشاشة افتراضيًا
+  if (tag === 'i' && !el.hasAttribute('aria-hidden')) el.setAttribute('aria-hidden', 'true');
+  return el;
+}
+
+export async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
+  const res = await fetch(path, {
+    method,
+    headers: raw ? headers : body !== undefined ? { 'content-type': 'application/json', ...headers } : headers,
+    body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || json.message || `HTTP ${res.status}`);
+  return json;
+}
+
+/** رسالة عابرة. action = { label, run } يضيف زرًا (مثل «تراجع») ويمدّد مدة الظهور. */
+export function toast(msg, type = '', { action } = {}) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.className = 'toast is-visible' + (type ? ' toast--' + type : '') + (action ? ' has-action' : '');
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast__action';
+    b.textContent = action.label;
+    b.onclick = () => { el.classList.remove('is-visible'); action.run(); };
+    el.append(b);
+  }
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove('is-visible'), action ? 5200 : type === 'error' ? 4200 : 2600);
+}
+
+// ───────────────────────── الحالة العامة ─────────────────────────
+export const DRAFT_KEY = 'studio:draft';
+export const MSG = 'studio:editor';
+
+export const ED = {
+  schema: null,        // /api-editor/schema → schema
+  theme: null,         // بيانات twilight.json العليا (name/features/…)
+  settingsRaw: [],
+  componentsRaw: [],
+  storeTheme: { settings: {}, color: {}, font: null },
+  storeInfo: null,     // /api-editor/store-info (الأصل قبل طبقة الاستوديو)
+  storeMenus: {},      // lang → {header, footer} (الأصل من سلة)
+  storeBlocks: {},     // مفتاح النطاق → كتل المتجر (component/list) للرئيسية/المواضع
+  pages: [],           // /api-editor/pages → مجموعات الصفحات
+  saved: null,
+  savedJson: '',
+  state: null,
+  lastSentJson: '',
+  draftId: null,
+  revision: 0,
+  sending: false,
+  error: null,
+  lang: 'ar',
+  path: '/ar',
+  page: 'home',
+  entityId: null,      // معرّف العنصر المعاين (منتج/تصنيف/صفحة) من مسار الإطار
+  history: [],
+  future: [],
+  status: null,        // /api-studio/status
+  hot: { count: 0, last: null, files: [] },
+  previewDark: false,
+};
+
+/** مسجّل إعادة الرسم: كل وحدة تسجّل رسّامها؛ commit يستدعي ما يلزم. */
+export const renderers = {};
+export function rerender(...names) {
+  const list = names.length && !names.includes('all') ? names : Object.keys(renderers);
+  for (const n of list) {
+    try { renderers[n]?.(); } catch (err) { console.error('[editor] render', n, err); }
+  }
+}
+
+export const isDirty = () => JSON.stringify(ED.state) !== ED.savedJson;
+
+// ───────────────────────── التراجع/الإعادة ─────────────────────────
+// لقطة لكل تعديل، مع دمج الكتابة المتتابعة في الحقل نفسه (مفتاح + أقل من 900ms) في خطوة واحدة.
+let lastSnap = { key: null, at: 0 };
+export function snapshot(key = null) {
+  const now = Date.now();
+  if (key && key === lastSnap.key && now - lastSnap.at < 900) { lastSnap.at = now; return; }
+  ED.history.push(JSON.stringify(ED.state));
+  if (ED.history.length > 80) ED.history.shift();
+  ED.future = [];
+  lastSnap = { key, at: now };
+  paintUndo();
+}
+function paintUndo() {
+  $('#btn-undo')?.toggleAttribute('disabled', !ED.history.length);
+  $('#btn-redo')?.toggleAttribute('disabled', !ED.future.length);
+}
+export function undo() {
+  if (!ED.history.length) return toast('لا يوجد ما يمكن التراجع عنه');
+  ED.future.push(JSON.stringify(ED.state));
+  ED.state = JSON.parse(ED.history.pop());
+  lastSnap = { key: null, at: 0 };
+  afterChange(['all']);
+  paintUndo();
+  toast('تم التراجع');
+}
+export function redo() {
+  if (!ED.future.length) return toast('لا يوجد ما يمكن إعادته');
+  ED.history.push(JSON.stringify(ED.state));
+  ED.state = JSON.parse(ED.future.pop());
+  lastSnap = { key: null, at: 0 };
+  afterChange(['all']);
+  paintUndo();
+  toast('تمت الإعادة');
+}
+
+/**
+ * تعديل الحالة. mutator يعدّل ED.state مباشرة.
+ * @param {object} o  render: أسماء اللوحات لإعادة رسمها · key: مفتاح دمج لقطات الكتابة · history:false بلا لقطة
+ */
+export function commit(mutator, { render = [], key = null, history = true } = {}) {
+  if (history) snapshot(key);
+  mutator(ED.state);
+  afterChange(render);
+}
+function afterChange(render) {
+  ED.error = null;
+  updateStatus();
+  schedulePush();
+  if (render?.length) rerender(...render);
+}
+
+export function updateStatus(text) {
+  const dirty = isDirty();
+  const saved = $('#status-saved');
+  if (saved) {
+    saved.textContent = ED.error ? `خطأ: ${ED.error}` : ED.sending ? 'تحديث المعاينة…' : dirty ? '— غير محفوظ' : 'محفوظ';
+    saved.classList.toggle('text-ed-danger', !!ED.error);
+    saved.classList.toggle('text-ed-warn', !ED.error && dirty);
+  }
+  const btn = $('#btn-save');
+  if (btn) btn.classList.toggle('is-dirty', dirty);
+  if (text) $('#status-message').textContent = text;
+}
+
+let pushTimer = null;
+export function schedulePush(delay = 160) {
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(push, delay);
+}
+// Serialize server mutations: an older preview must never land after save/discard.
+let mutationQueue = Promise.resolve();
+let pushTask = null;
+let saveTask = null;
+function enqueueMutation(action) {
+  const task = mutationQueue.then(action);
+  mutationQueue = task.catch(() => {});
+  return task;
+}
+export function push() {
+  if (pushTask) return pushTask;
+  pushTask = enqueueMutation(async () => {
+    const json = JSON.stringify(ED.state);
+    if (json === ED.lastSentJson) return;
+    ED.sending = true;
+    updateStatus();
+    try {
+      ED.revision += 1;
+      const r = await api('/api-editor/preview-state', { method: 'POST', body: { draftId: ED.draftId, revision: ED.revision, state: JSON.parse(json) } });
+      if (r.stale) ED.revision = r.revision;
+      ED.lastSentJson = json;
+      ED.error = null;
+    } catch (err) {
+      ED.error = err.message;
+      toast('تعذر تحديث المعاينة: ' + err.message, 'error');
+    } finally {
+      ED.sending = false;
+      updateStatus();
+    }
+  }).finally(() => { pushTask = null; });
+  return pushTask;
+}
+/** Wait for both an existing request and edits made while it was running. */
+export async function flush() {
+  clearTimeout(pushTimer);
+  do {
+    await push();
+    if (ED.error) throw new Error(ED.error);
+  } while (JSON.stringify(ED.state) !== ED.lastSentJson);
+  clearTimeout(pushTimer);
+}
+
+export function save() {
+  if (saveTask) return saveTask;
+  clearTimeout(pushTimer);
+  saveTask = enqueueMutation(async () => {
+    if (!isDirty()) { toast('لا تعديلات غير محفوظة'); return; }
+    const sentJson = JSON.stringify(ED.state);
+    const btn = $('#btn-save');
+    btn?.classList.add('is-busy');
+    updateStatus('جارٍ الحفظ…');
+    try {
+      const r = await api('/api-editor/save', { method: 'POST', body: { state: JSON.parse(sentJson), draftId: ED.draftId } });
+      ED.saved = clone(r.saved ?? JSON.parse(sentJson));
+      // Do not erase or mark as saved edits typed after the request started.
+      if (JSON.stringify(ED.state) === sentJson) ED.state = clone(ED.saved);
+      ED.savedJson = JSON.stringify(ED.saved);
+      ED.lastSentJson = ED.savedJson;
+      ED.error = null;
+      toast('تم حفظ التعديلات ✓ — engine/data', 'success');
+      updateStatus(isDirty() ? 'حُفظت النسخة المرسلة؛ توجد تعديلات أحدث' : 'تم الحفظ');
+      if (isDirty()) schedulePush();
+      rerender('stats');
+    } catch (err) {
+      ED.error = err.message;
+      toast('فشل الحفظ: ' + err.message, 'error');
+      updateStatus();
+    } finally {
+      btn?.classList.remove('is-busy');
+    }
+  }).finally(() => { saveTask = null; });
+  return saveTask;
+}
+
+export function discard() {
+  clearTimeout(pushTimer);
+  return enqueueMutation(async () => {
+    try {
+      await api('/api-editor/discard', { method: 'POST', body: { draftId: ED.draftId } });
+      ED.state = clone(ED.saved);
+      ED.lastSentJson = ED.savedJson;
+      ED.history = []; ED.future = []; paintUndo();
+      ED.error = null;
+      afterChange(['all']);
+    } catch (err) {
+      ED.error = err.message;
+      updateStatus();
+      toast('تعذر إلغاء التعديلات: ' + err.message, 'error');
+    }
+  });
+}
+
+// ───────────────────────── الإطار ─────────────────────────
+export const frame = () => $('#preview-frame');
+export function withDraft(path) {
+  const u = new URL(path, location.origin);
+  u.searchParams.set('_draft', ED.draftId);
+  return u.pathname + u.search + u.hash;
+}
+export function loadFrame(path) {
+  ED.path = path;
+  $('#frame-loading').hidden = false;
+  frame().src = withDraft(path);
+}
+export function postToFrame(message) {
+  frame().contentWindow?.postMessage({ type: MSG, message }, location.origin);
+}
+/** مسار محلي من رابط سلة/المتجر: يحذف الأصل وبادئة dev-xxxx ويطبّق لغة المعاينة. */
+export function localPath(url) {
+  if (!url) return null;
+  let p;
+  try { p = new URL(String(url), location.origin).pathname; } catch { return null; }
+  p = p.replace(/\/dev-[a-z0-9]+(?=\/|$)/i, '');
+  if (!/^\/(ar|en)(\/|$)/.test(p)) p = `/${ED.lang}${p === '/' ? '' : p}`;
+  return p.replace(/^\/(ar|en)(?=\/|$)/, `/${ED.lang}`);
+}
+
+/** طلب مباشر لواجهة المتجر المحلية (كما يطلبها المحرك: شكل React). */
+export async function storeGet(apiPath, { rawLayer = false } = {}) {
+  // ترويسات المحرك نفسها (شكل React المسطّح) — فيشارك المحرر كاش الـ Store API مع المعاينة.
+  const headers = { lang: ED.lang, 'accept-language': ED.lang, 's-theme-type': 'react', 's-source': 'twilight', 's-app-os': 'browser', accept: 'application/json' };
+  if (rawLayer) headers['x-studio-raw'] = '1';
+  const r = await fetch(`/store/v1/${apiPath.replace(/^\//, '')}`, { headers });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+paintUndo();

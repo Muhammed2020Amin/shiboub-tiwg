@@ -1,0 +1,21 @@
+// طبقة المحاكاة على store/settings — الوضع المحلي (mock) فقط:
+//  - user  ← حساب المحاكاة إن حمل الطلب JWT صالحًا (SSR يرسله من كوكي token، والمتصفح من SDK)،
+//            فيرى Salla.config.user = عميل، ويتطابق مع sub في التوكن كما يفحص SDK.
+//  - login.url ← صفحة الحسابات المحلية بدل accounts.salla.com (iframe نافذة الدخول)؛ نفس
+//            origin المتجر فيقبل salla-login-modal رسائلها (isTrustedMessage).
+import { accountFromRequest, configUser } from './simulation.mjs';
+import { originFor } from './overlays.mjs';
+
+export const ACCOUNTS_PATH = '/__studio/accounts';
+
+export function simulationOverlay(ctx, status, body) {
+  if (status >= 400 || !/^\/store\/settings\/?$/.test(ctx.apiPath) || !body?.data) return body;
+  if (process.env.STUDIO_SIM_DISABLE === '1') return body;
+  // الوضع الحي: نافذة الدخول الحقيقية (login.url = accounts.salla.com) والمستخدم كما تعيده سلة للتوكن.
+  if (ctx.mode !== 'mock') return body;
+  const data = { ...body.data };
+  data.login = { ...(data.login || {}), url: `${originFor(ctx.req)}${ACCOUNTS_PATH}`, mode: 'sessionless' };
+  const account = accountFromRequest(ctx.req);
+  if (account) data.user = configUser(account, data.user || {});
+  return { ...body, data };
+}

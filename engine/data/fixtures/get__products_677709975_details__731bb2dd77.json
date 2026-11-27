@@ -1,0 +1,163 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/products/677709975/details",
+    "query": "with%5B%5D=brand&with%5B%5D=bundle&with%5B%5D=category&with%5B%5D=images&with%5B%5D=included_products&with%5B%5D=notify_availability&with%5B%5D=options&with%5B%5D=rating&with%5B%5D=skus&with%5B%5D=skus_availability&with%5B%5D=sold_quantity&with%5B%5D=tags",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "id": 677709975,
+      "sku": null,
+      "barcode": null,
+      "name": "كرسي خشيي حسب الطلب  100",
+      "description": "<p>&lt;p class=\"ql-direction-rtl\"&gt;</p><p>  &lt;span style=\"color: rgb(31, 31, 31); background-color: transparent;\"&gt;</p><p>    يوكس كيك سويس رول طري وخفيف، محشي بطبقة من الكريمة الغنية ومربى مكس التوت الطازج المحضر يوميًا.</p><p>  &lt;/span&gt;</p><p>&lt;/p&gt;</p><p><br></p><p>&lt;p class=\"ql-direction-rtl\"&gt;</p><p>  &lt;em style=\"color: rgb(31, 31, 31); background-color: transparent;\"&gt;</p><p>    ملاحظة: يحتاج هذا المنتج إلى 12 ساعة للتحضير قبل التوصيل.</p><p>  &lt;/em&gt;</p><p>&lt;/p&gt;</p><p><br></p><p>&lt;h2 class=\"ql-direction-rtl\"&gt;</p><p>  &lt;strong style=\"color: rgb(0, 0, 0); background-color: transparent;\"&gt;</p><p>    المكونات:</p><p>  &lt;/strong&gt;</p><p>&lt;/h2&gt;</p><p>&lt;p class=\"ql-direction-rtl\"&gt;</p><p>  &lt;span style=\"color: rgb(31, 31, 31); background-color: transparent;\"&gt;</p><p>    يوكس كيك سويس رول طري وخفيف، محشي بطبقة من الكريمة الغنية ومربى مكس التوت الطازج المحضر يوميًا.</p><p>  &lt;/span&gt;</p><p>&lt;/p&gt;</p><p><br></p><p>&lt;p class=\"ql-direction-rtl\"&gt;</p><p>  &lt;em style=\"color: rgb(31, 31, 31); background-color: transparent;\"&gt;</p><p>    ملاحظة: يحتاج هذا المنتج إلى 12 ساعة للتحضير قبل التوصيل.</p><p>  &lt;/em&gt;</p><p>&lt;/p&gt;</p><p><br></p><p>&lt;h2 class=\"ql-direction-rtl\"&gt;</p><p>  &lt;strong style=\"color: rgb(0, 0, 0); background-color: transparent;\"&gt;</p><p>    المكونات:</p><p>  &lt;/strong&gt;</p><p>&lt;/h2&gt;&lt;p class=\"ql-direction-rtl\"&gt;</p><p>  &lt;span style=\"color: rgb(31, 31, 31); background-color: transparent;\"&gt;</p><p>    يوكس كيك سويس رول طري وخفيف، محشي بطبقة من الكريمة الغنية ومربى مكس التوت الطازج المحضر يوميًا.</p><p>  &lt;/span&gt;</p><p>&lt;/p&gt;</p><p><br></p><p>&lt;p class=\"ql-direction-rtl\"&gt;</p><p>  &lt;em style=\"color: rgb(31, 31, 31); background-color: transparent;\"&gt;</p><p>    ملاحظة: يحتاج هذا المنتج إلى 12 ساعة للتحضير قبل التوصيل.</p><p>  &lt;/em&gt;</p><p>&lt;/p&gt;</p><p><br></p><p>&lt;h2 class=\"ql-direction-rtl\"&gt;</p><p>  &lt;strong style=\"color: rgb(0, 0, 0); background-color: transparent;\"&gt;</p><p>    المكونات:</p><p>  &lt;/strong&gt;</p><p>&lt;/h2&gt;</p><p>&lt;p class=\"ql-direction-rtl\"&gt;</p><p>  &lt;span style=\"color: rgb(31, 31, 31); background-color: transparent;\"&gt;</p><p>    يوكس كيك سويس رول طري وخفيف، محشي بطبقة من الكريمة الغنية ومربى مكس التوت الطازج المحضر يوميًا.</p><p>  &lt;/span&gt;</p><p>&lt;/p&gt;</p><p><br></p><p>&lt;p class=\"ql-direction-rtl\"&gt;</p><p>  &lt;em style=\"color: rgb(31, 31, 31); background-color: transparent;\"&gt;</p><p>    ملاحظة: يحتاج هذا المنتج إلى 12 ساعة للتحضير قبل التوصيل.</p><p>  &lt;/em&gt;</p><p>&lt;/p&gt;</p><p><br></p><p>&lt;h2 class=\"ql-direction-rtl\"&gt;</p><p>  &lt;strong style=\"color: rgb(0, 0, 0); background-color: transparent;\"&gt;</p><p>    ٢٢٢ المكونات:</p><p>  &lt;/strong&gt;</p><p>&lt;/h2&gt;</p>",
+      "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/كرسي-خشيي-حسب-الطلب-100/p677709975",
+      "promotion_title": null,
+      "subtitle": null,
+      "type": "service",
+      "status": "out",
+      "price": 3,
+      "base_currency_price": {
+        "currency": "SAR",
+        "amount": 3
+      },
+      "sale_price": 3,
+      "regular_price": 1200,
+      "starting_price": null,
+      "quantity": -1,
+      "max_quantity": 0,
+      "discount_ends": null,
+      "is_taxable": false,
+      "has_read_more": true,
+      "can_add_note": false,
+      "can_show_remained_quantity": false,
+      "can_upload_file": false,
+      "has_custom_form": true,
+      "has_metadata": false,
+      "is_on_sale": true,
+      "is_hidden_quantity": true,
+      "is_available": false,
+      "is_out_of_stock": true,
+      "is_require_shipping": false,
+      "is_free_shipping": false,
+      "supports_pickup": false,
+      "supports_delivery": false,
+      "is_wallet_gift_card": false,
+      "giftable": false,
+      "weight": "٠٫١ كجم",
+      "calories": null,
+      "image": {
+        "url": "https://cdn.salla.sa/mQgZlG/c58e19d6-50f6-4e9e-8f80-e4435c900e22-500x500-68OSNCotToBnQGptBk56RfpHUF7FQ7JM4Ym87IIg.jpg",
+        "alt": "كرسي خشيي حسب الطلب  100"
+      },
+      "currency": "SAR",
+      "has_size_guide": false,
+      "has_preorder_campaign": false,
+      "preorder": null,
+      "gtin": "",
+      "mpn": "",
+      "brand": null,
+      "bundle": null,
+      "category": null,
+      "images": [
+        {
+          "id": 156918284,
+          "url": "https://cdn.salla.sa/mQgZlG/386ff2cc-94d4-4121-a81f-d0ea00d53fb9-1000x1000-68OSNCotToBnQGptBk56RfpHUF7FQ7JM4Ym87IIg.jpg",
+          "main": true,
+          "three_d_image_url": "",
+          "alt": "كرسي خشيي حسب الطلب  100",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 156918285,
+          "url": "https://cdn.salla.sa/mQgZlG/a530e276-32f3-4532-bc29-105a0f8f5ea2-1000x1000-uvZ8AURFKc1ivXta2lWRU3JwrvVwc5mRIf0Jtxur.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "كرسي خشيي حسب الطلب  100",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 0
+        },
+        {
+          "id": 192161187,
+          "url": "https://cdn.salla.sa/mQgZlG/192f79db-73b7-4351-b780-d29a871e0f99-1000x852.07100591716-MOFRbnriDHXAxAXN1E6cZ979nCexeyIAe3Foo96p.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "كرسي خشيي حسب الطلب  100",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 3
+        },
+        {
+          "id": 192161207,
+          "url": "https://cdn.salla.sa/mQgZlG/06e43baa-dcd0-4bdc-8930-9db97767397c-1000x852.07100591716-UVcHCTbH9zZXW94VUXbClhLZdDMAknIz4avsEDAD.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "كرسي خشيي حسب الطلب  100",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 4
+        },
+        {
+          "id": 192161230,
+          "url": "https://cdn.salla.sa/mQgZlG/212d43c8-e4d4-4878-9783-8c2255cd6bec-1000x852.07100591716-hM9RQR1ACjre4hpbxDFG6uyfKAGoHXRTPzUzkXr7.jpg",
+          "main": false,
+          "three_d_image_url": "",
+          "alt": "كرسي خشيي حسب الطلب  100",
+          "video_url": null,
+          "video_type": null,
+          "type": "image",
+          "sort": 5
+        }
+      ],
+      "included_products": [],
+      "notify_availability": {
+        "channels": [
+          "email"
+        ],
+        "subscribed": false,
+        "subscribed_options": null,
+        "options": false
+      },
+      "options": [
+        {
+          "id": 328197182,
+          "name": "حقل التاريخ",
+          "required": true,
+          "type": "date",
+          "placeholder": "",
+          "not_same_day_order": false,
+          "availability_range": 0,
+          "from_date_time": null,
+          "to_date_time": null,
+          "visibility_condition": null,
+          "details": [],
+          "condition_attributes": "",
+          "is_advance": false,
+          "format": null
+        }
+      ],
+      "rating": null,
+      "skus": [],
+      "sold_quantity": null,
+      "tags": [
+        {
+          "name": "s-sam-test-1",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/s-sam-test-1/tag-743421249"
+        }
+      ]
+    },
+    "loyalty_prize": null
+  },
+  "recorded_at": "2026-11-18T21:24:28.277Z"
+}

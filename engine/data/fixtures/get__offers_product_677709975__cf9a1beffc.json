@@ -1,0 +1,31 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/offers/product/677709975",
+    "query": "",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": [
+      {
+        "id": 1530095094,
+        "title": "عرض الجمعة البيضاء 222",
+        "description": "اشتري قطعة واحصل على خصم 30 ر.س ",
+        "type": "fixed_amount",
+        "details": {
+          "ends_at": 1826484900,
+          "min_spend": 0,
+          "apply_to": "order",
+          "min_items": 1,
+          "discount_value": 30,
+          "max_discount_amount": 0,
+          "branches": []
+        }
+      }
+    ]
+  },
+  "recorded_at": "2026-11-05T00:29:02.377Z"
+}

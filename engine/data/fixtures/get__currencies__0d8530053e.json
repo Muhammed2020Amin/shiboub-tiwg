@@ -1,0 +1,198 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/currencies",
+    "query": "",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": [
+      {
+        "name": "درهم اماراتي",
+        "code": "AED",
+        "symbol": " د.إ",
+        "status": "enabled",
+        "amount": 0.977681
+      },
+      {
+        "name": "دولار استرالي",
+        "code": "AUD",
+        "symbol": "$",
+        "status": "enabled",
+        "amount": 0.380092
+      },
+      {
+        "name": "دينار بحريني",
+        "code": "BHD",
+        "symbol": "د.ب",
+        "status": "enabled",
+        "amount": 0.100471
+      },
+      {
+        "name": "دولار كندي",
+        "code": "CAD",
+        "symbol": "$",
+        "status": "enabled",
+        "amount": 0.371973
+      },
+      {
+        "name": "رنمينبي",
+        "code": "CNY",
+        "symbol": "¥",
+        "status": "enabled",
+        "amount": 1.7766760000000001
+      },
+      {
+        "name": "دينار جزائري",
+        "code": "DZD",
+        "symbol": "دج",
+        "status": "enabled",
+        "amount": 36.193467
+      },
+      {
+        "name": "جنيه مصري",
+        "code": "EGP",
+        "symbol": "ج.م",
+        "status": "enabled",
+        "amount": 14.568598
+      },
+      {
+        "name": "يورو",
+        "code": "EUR",
+        "symbol": "€",
+        "status": "enabled",
+        "amount": 0.236958
+      },
+      {
+        "name": "جنيه استرليني",
+        "code": "GBP",
+        "symbol": "£",
+        "status": "enabled",
+        "amount": 0.197533
+      },
+      {
+        "name": "New Shekels",
+        "code": "ILS",
+        "symbol": "₪",
+        "status": "enabled",
+        "amount": 0.839634
+      },
+      {
+        "name": "روبية هندية",
+        "code": "INR",
+        "symbol": "Rp",
+        "status": "enabled",
+        "amount": 25.161637
+      },
+      {
+        "name": "دينار عراقي",
+        "code": "IQD",
+        "symbol": "د.ع",
+        "status": "enabled",
+        "amount": 403.458
+      },
+      {
+        "name": "دينار أردني",
+        "code": "JOD",
+        "symbol": "JOD",
+        "status": "enabled",
+        "amount": 0.188748
+      },
+      {
+        "name": "ين ياباني",
+        "code": "JPY",
+        "symbol": "¥",
+        "status": "enabled",
+        "amount": 42.15691899
+      },
+      {
+        "name": "دينار كويتي",
+        "code": "KWD",
+        "symbol": "د.ك",
+        "status": "enabled",
+        "amount": 0.082742
+      },
+      {
+        "name": "دينار ليبي",
+        "code": "LYD",
+        "symbol": "LD",
+        "status": "enabled",
+        "amount": 1.706442
+      },
+      {
+        "name": "درهم مغربي",
+        "code": "MAD",
+        "symbol": "د.م.",
+        "status": "enabled",
+        "amount": 2.599723
+      },
+      {
+        "name": "أوقية موريتانية",
+        "code": "MRO",
+        "symbol": "UM",
+        "status": "enabled",
+        "amount": 95.18
+      },
+      {
+        "name": "رينغيت ماليزي",
+        "code": "MYR",
+        "symbol": "RM",
+        "status": "enabled",
+        "amount": 1.081745
+      },
+      {
+        "name": "ريال عماني",
+        "code": "OMR",
+        "symbol": "ر.ع",
+        "status": "enabled",
+        "amount": 0.102361
+      },
+      {
+        "name": "روبية باكستانية",
+        "code": "PKR",
+        "symbol": "Rs.",
+        "status": "enabled",
+        "amount": 73.617995
+      },
+      {
+        "name": "ريال قطري",
+        "code": "QAR",
+        "symbol": "ر.ق",
+        "status": "enabled",
+        "amount": 0.970255
+      },
+      {
+        "name": "ريال سعودي",
+        "code": "SAR",
+        "symbol": "ر.س",
+        "status": "enabled",
+        "amount": 1
+      },
+      {
+        "name": "جنيه سوداني",
+        "code": "SDG",
+        "symbol": "SDG",
+        "status": "enabled",
+        "amount": 160.129296
+      },
+      {
+        "name": "كرونة سويدية",
+        "code": "SEK",
+        "symbol": "kr",
+        "status": "enabled",
+        "amount": 2.5909750000000003
+      },
+      {
+        "name": "دولار أمريكي",
+        "code": "USD",
+        "symbol": "$",
+        "status": "enabled",
+        "amount": 0.266217
+      }
+    ]
+  },
+  "recorded_at": "2026-11-05T00:29:01.944Z"
+}

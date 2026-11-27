@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/categories/466976588",
+    "query": "",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "id": "evbOyd",
+      "id_": 466976588,
+      "name": "هداياهدايا",
+      "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/هداياهدايا/c466976588",
+      "icon": "sicon-store",
+      "image": "https://cdn.salla.sa/mQgZlG/6qROKyq7JiuoIc7dKtuem1AJdV3wHfdPXfbKs8Ma.jpg",
+      "sub_categories": [],
+      "items": null
+    }
+  },
+  "recorded_at": "2026-11-08T13:07:05.530Z"
+}

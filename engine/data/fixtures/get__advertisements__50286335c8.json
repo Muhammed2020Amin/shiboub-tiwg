@@ -1,0 +1,32 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/advertisements",
+    "query": "",
+    "lang": "en",
+    "scope": "[\"1510890315\",\"\",\"\",\"\",\"\",\"\",\"engine\"]"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": [
+      {
+        "id": 1842335296,
+        "icon": "sicon-bell",
+        "title": "صفحات المنتجات",
+        "description": "وصف الإعلان",
+        "url": "#",
+        "colors": {
+          "bg": "#000000",
+          "text": "#ffffff"
+        },
+        "target": "_self",
+        "pages": [
+          "product.show"
+        ]
+      }
+    ]
+  },
+  "recorded_at": "2026-11-26T23:52:38.759Z"
+}

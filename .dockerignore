@@ -1,0 +1,24 @@
+# لا تُضمَّن في الصورة أبدًا:
+# — الأسرار (سرّ محاكاة JWT + إعدادات الاستوديو): تُركّب volume عند التشغيل.
+node_modules
+engine/node_modules
+engine/.secrets
+
+# — بيانات متغيّرة محلياً: الحاوية تبدأ نظيفة وتُهيّئها عند أول تشغيل
+#   (الـ fixtures والـ backup مفيدان كطبقة افتراضية فيُستثنى فقط ما هو حالة).
+engine/data/theme-state.json
+engine/data/uploads
+engine/data/fixtures.backup
+
+# — مخرجات فحوص وسجلات وملفات البيئة:
+coverage
+*.log
+.env
+.env.*
+!.env.example
+
+# — أرشيفات ومخرجات بناء لا تخص وقت التشغيل:
+dist
+build
+*.tgz
+*.zip

@@ -1,0 +1,32 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/apps/snippets/settings",
+    "query": "",
+    "lang": "ar",
+    "scope": "[\"1510890315\",\"\",\"\",\"\",\"\",\"\",\"engine\"]"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "apps": {
+        "1102023160": {
+          "allowed_pages": [
+            "thank-you"
+          ],
+          "titile": {
+            "ar": "شاهدتها مؤخرا",
+            "en": "watched it recently"
+          },
+          "limit": 32
+        },
+        "1496036480": {
+          "reviews_translator_enabled": ""
+        }
+      }
+    }
+  },
+  "recorded_at": "2026-11-26T23:52:33.574Z"
+}

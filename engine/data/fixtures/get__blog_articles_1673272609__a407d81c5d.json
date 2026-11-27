@@ -1,0 +1,115 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/blog/articles/1673272609",
+    "query": "",
+    "lang": "ar"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "id": 1673272609,
+      "name": "هيا نتحدث عن التكنولوجيا!",
+      "promotion_title": "التكنولوجيا: شريك حياتنا في العصر الحديث",
+      "description": "<p class=\"ql-direction-rtl\">تشكل التكنولوجيا نسيج حياتنا اليومية، فهي تحيط بنا من كل جانب وتؤثر على كل ما نقوم به. من الهواتف الذكية التي لا نفارقها إلى السيارات ذاتية القيادة، والتطبيقات التي تسهل حياتنا، والتقدم الطبي الذي يطيل أعمارنا، لا يمكننا تخيل الحياة بدونها.</p><p class=\"ql-direction-rtl\"><br></p><p class=\"ql-direction-rtl\"><br></p><h3 class=\"ql-direction-rtl\"><strong>لماذا تهتم التكنولوجيا بنا؟</strong></h3><ul><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">التواصل:</span> سهلت التكنولوجيا التواصل بين الناس في جميع أنحاء العالم، حيث أصبح بإمكاننا التواصل مع أحبائنا في أي وقت ومن أي مكان.</li><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">التعليم:</span> أصبحت المعلومات متاحة بسهولة أكبر بفضل الإنترنت، مما يسهل عملية التعلم ويوفر فرصًا تعليمية جديدة.</li><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">الترفيه:</span> تقدم التكنولوجيا مجموعة واسعة من الخيارات الترفيهية، مثل الألعاب والتلفزيون والسينما عبر الإنترنت.</li><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">الصحة:</span> تساهم التكنولوجيا في تطوير علاجات جديدة للأمراض وتحسين الرعاية الصحية.</li><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">الاقتصاد:</span> تعتبر التكنولوجيا محركًا رئيسيًا للاقتصاد العالمي، حيث تساهم في خلق فرص عمل جديدة وزيادة الإنتاجية.</li></ul><h3 class=\"ql-direction-rtl\"><strong>مجالات التكنولوجيا الواعدة</strong></h3><ul><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">الذكاء الاصطناعي:</span> يعتبر الذكاء الاصطناعي أحد أسرع المجالات نموًا في مجال التكنولوجيا، حيث يتم استخدامه في العديد من التطبيقات، مثل السيارات ذاتية القيادة والمساعدون الشخصيون.</li><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">إنترنت الأشياء:</span> يربط إنترنت الأشياء الأجهزة اليومية بالإنترنت، مما يتيح التحكم فيها عن بعد وجمع البيانات وتحليلها.</li><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">الواقع الافتراضي والواقع المعزز:</span> يوفر الواقع الافتراضي والواقع المعزز تجارب غامرة جديدة في مجالات الترفيه والتعليم والتدريب.</li><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">البيانات الضخمة:</span> تساعد البيانات الضخمة الشركات على اتخاذ قرارات أفضل وتحسين عملياتها.</li><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">الطباعة ثلاثية الأبعاد:</span> تتيح الطباعة ثلاثية الأبعاد إنتاج منتجات مخصصة بسرعة وبتكلفة منخفضة.</li></ul><p class=\"ql-direction-rtl\"><br></p><p class=\"ql-direction-rtl\"><br></p><h3 class=\"ql-direction-rtl\"><strong>التحديات التي تواجه التكنولوجيا</strong></h3><ul><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">الخصوصية:</span> مع تزايد جمع البيانات الشخصية، تزداد المخاوف بشأن الخصوصية وأمن البيانات.</li><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">الأمن السيبراني:</span> تتعرض الأنظمة التكنولوجية للهجمات السيبرانية بشكل متزايد، مما يتطلب اتخاذ تدابير أمنية قوية.</li><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">الفجوة الرقمية:</span> لا يزال هناك فجوة رقمية كبيرة بين الدول المتقدمة والنامية، مما يؤدي إلى عدم المساواة.</li><li class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">الاعتماد على التكنولوجيا:</span> يزيد الاعتماد على التكنولوجيا من خطر التعطل في حالة حدوث أعطال تقنية واسعة النطاق.</li></ul><h3 class=\"ql-direction-rtl\"><strong>المستقبل</strong></h3><p class=\"ql-direction-rtl\">مستقبل التكنولوجيا واعد ومليء بالإمكانيات، حيث من المتوقع أن تشهد التكنولوجيا تطورات هائلة في السنوات القادمة، مما سيؤثر بشكل كبير على حياتنا.</p><p class=\"ql-direction-rtl\"><span style=\"background-color: rgba(0, 0, 0, 0);\">ما هي أبرز التكنولوجيات التي تثير اهتمامك؟ وما هي التحديات التي ترى أنها تواجه التكنولوجيا في المستقبل؟</span></p><p><br></p>",
+      "image": "https://cdn.salla.sa/mQgZlG/138121bb-15c2-4116-943c-c78353cca6bf-1000x923.1884057971-O4M8sqpH7c3H4dj00U851Y6yzKFTaMT7oVx8I4We.jpg",
+      "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/-/a-1673272609",
+      "author": {
+        "id": 830898378,
+        "name": "Demo Store",
+        "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/author/830898378"
+      },
+      "created_at": {
+        "date": "2024-12-31 11:39:22.000000",
+        "timezone_type": 3,
+        "timezone": "Asia/Riyadh"
+      },
+      "related": [
+        {
+          "id": 1141563175,
+          "name": "التكنولوجيا: سحر العصر الرقمي",
+          "description": "تعتبر التكنولوجيا شريان الحياة في عصرنا الحالي، فهي تغزو كل جوانب حياتنا اليومية",
+          "image": "https://cdn.salla.sa/mQgZlG/78778fbd-bcc6-4211-ae2a-c03b60efb223-1000x1000-4hqFxp80qOTQPcdz93LiHAwOF6BLkJeAPg75ZD0B.jpg",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/-/a-1141563175",
+          "promotion_title": "تعتبر التكنولوجيا شريان الحياة في عصرنا الحالي، فهي تغزو كل جوانب حياتنا اليومية",
+          "author": {
+            "id": 830898378,
+            "name": "Demo Store",
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/author/830898378"
+          },
+          "created_at": {
+            "date": "2024-12-31 11:31:17.000000",
+            "timezone_type": 3,
+            "timezone": "Asia/Riyadh"
+          },
+          "stats": {
+            "likes": 0,
+            "comments": 0
+          },
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": "",
+            "og_image": ""
+          },
+          "tags": []
+        },
+        {
+          "id": 160640909,
+          "name": "الأجهزة الإلكترونية وأثرها على الصحة النفسية",
+          "description": "الإلكترونيات",
+          "image": "https://cdn.salla.sa/mQgZlG/ffc4cddb-ab68-46c0-b3f5-1c638b9330e5-1000x800.796812749-uEWz6xrMcR93jEQbkTBTxQ2V36obD7c8ey2NK3HJ.jpg",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/-/a-160640909",
+          "promotion_title": "الإلكترونيات",
+          "author": {
+            "id": 830898378,
+            "name": "Demo Store",
+            "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/author/830898378"
+          },
+          "created_at": {
+            "date": "2024-11-07 17:38:05.000000",
+            "timezone_type": 3,
+            "timezone": "Asia/Riyadh"
+          },
+          "stats": {
+            "likes": 0,
+            "comments": 0
+          },
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": "",
+            "og_image": ""
+          },
+          "tags": []
+        }
+      ],
+      "stats": {
+        "likes": 3,
+        "comments": 1
+      },
+      "meta": {
+        "title": "",
+        "description": "",
+        "canonical": "",
+        "og_image": ""
+      },
+      "tags": [],
+      "categories": [
+        {
+          "id": 1668616808,
+          "name": "عام",
+          "url": "https://demostore.salla.sa/ar/dev-vgckq3fssfhjewwi/blog/عام/c-1668616808",
+          "meta": {
+            "title": "",
+            "description": "",
+            "canonical": ""
+          }
+        }
+      ]
+    }
+  },
+  "recorded_at": "2026-11-08T13:13:20.100Z"
+}

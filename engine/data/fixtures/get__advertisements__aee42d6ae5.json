@@ -1,0 +1,31 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/advertisements",
+    "query": "",
+    "lang": "_app"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": [
+      {
+        "id": 1842335296,
+        "icon": "sicon-bell",
+        "title": "صفحات المنتجات",
+        "description": "وصف الإعلان",
+        "url": "#",
+        "colors": {
+          "bg": "#000000",
+          "text": "#ffffff"
+        },
+        "target": "_self",
+        "pages": [
+          "product.show"
+        ]
+      }
+    ]
+  },
+  "recorded_at": "2026-11-05T00:27:13.354Z"
+}

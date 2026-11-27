@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/pages/1061977328",
+    "query": "",
+    "lang": "ar",
+    "scope": "[\"1510890315\",\"\",\"\",\"\",\"\",\"1658607655\",\"engine\"]"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "id": 1061977328,
+      "name": "عن المتجر",
+      "content": "<p>متجرنا الالكتروني يرحّب بكم ويبلغكم بأنكم سوف تجدون أدناه الشروط والأحكام المُنظّمة لاستخدامكم لهذا المتجر وكافة الآثار القانونية التي تنتج عن إستخدامكم لخدمات المتجر عبر الشبكة العنكبوتية عبر هذه المنصة الالكترونية، حيث أن استخدام أي شخصٍ كان للمتجر سواءً كان مستهلكاً لخدمة أو لمنتج المتجر أو غير ذلك فإن هذا موافقة وقبول منه وهو بكامل أهليته المعتبرة شرعاً ونظاماً وقانوناً لكافة مواد وأحكام هذه الاتفاقية وهو تأكيد لالتزامكم بأنظمتها ولما ذُكر فيها، وتسري هذه الاتفاقية على جميع أنواع التعامل بين المستهلك وبين. وتعتبر هذه الاتفاقية سارية المفعول ونافذة بمجرد قيامكم بالموافقة عليها والبدء في التسجيل بالمتجر بموجب المادة العاشرة من نظام التعاملات الإلكترونية السعودي.</p><p><br></p><p><img src=\"https://cdn.salla.sa/mQgZlG/products/poinuzd0Ph8hq7MZF5P8RkMAmaFsCNREsCsfxSob.jpg\"></p><p><br></p><p><img src=\"https://cdn.salla.sa/mQgZlG/products/CxXubbC61Qiyuxx95zIwDVA6mTb9WRw9LzHsbJVm.png\"></p><p><img src=\"https://cdn.salla.sa/mQgZlG/products/TzW3eT6VItiiSUHPOvBqHJBEx2yQBCldAcwNJ0Pm.jpg\"></p><p><br></p><p><br></p><p><br></p><p><img src=\"https://cdn.salla.sa/mQgZlG/products/DC4jnzQzijXk4TSOYHP7yRfQZikhigkkt9MuMVJb.png\"></p><p><br></p><p><br></p><p><br></p><p><img src=\"https://cdn.salla.sa/mQgZlG/products/gZBiIRaac7FoAMpQVi7oDFLe14I8KBgLyj56VJav.png\"></p><p><br></p><p><br></p><p><img src=\"https://cdn.salla.sa/mQgZlG/products/icvmeC4gfhZjwlp7uQ4aZS2wIQIUgo4MVO8Sg3Yn.png\"></p><p><br></p><p><br></p><p><img src=\"https://cdn.salla.sa/mQgZlG/products/Dt7cfCyB28pVP3YQq0D9M0AjaJpP4trriBjxjg4R.png\"></p><p><br></p><p><br></p><p><br></p><p><img src=\"https://cdn.salla.sa/mQgZlG/BOBfXnknF4hUQavzi0mLYdVHKoe3xy5Oqf5j2BFY.jpg\"></p>",
+      "type": "general"
+    }
+  },
+  "recorded_at": "2026-11-26T23:52:28.618Z"
+}

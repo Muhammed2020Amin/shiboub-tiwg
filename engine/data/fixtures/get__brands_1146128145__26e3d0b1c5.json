@@ -1,0 +1,32 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/brands/1146128145",
+    "query": "",
+    "lang": "ar",
+    "scope": "[\"1510890315\",\"\",\"\",\"\",\"\",\"1658607655\",\"engine\"]"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "id": 1146128145,
+      "name": "هاي",
+      "label": "هاي",
+      "description": "هاي هي شركة تصنيع أثاث فاخرة تأسست في الولايات المتحدة، مع التركيز على الجودة والتصميمات الفاخرة لتلبية أذواق العملاء المتطلبة. تقدم باسيت تجربة تسوق فريدة من نوعها لأولئك الذين يبحثون عن أثاث يجمع بين الأناقة والراحة.",
+      "banner": "https://cdn.salla.sa/mQgZlG/JsX391vNFdRaHewpcjjDp6qs2eUHC9uObr4RXeIf.jpg",
+      "logo": "https://cdn.salla.sa/mQgZlG/hz0de0ALihzWnLGMUatUE9UvdLMW8kj4YPO2ddNL.jpg",
+      "status": true,
+      "ar_char": "ه",
+      "en_char": "H",
+      "channels": [],
+      "metadata": {
+        "title": "Bassett",
+        "description": "",
+        "url": ""
+      }
+    }
+  },
+  "recorded_at": "2026-11-26T23:52:25.044Z"
+}

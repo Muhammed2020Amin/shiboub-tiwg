@@ -1,0 +1,2605 @@
+/* ═══════════════════════════════════════════════════════════════════════════════
+   محرر الاستوديو — مصدر Tailwind CSS v4 (CSS-first، يُبنى محليًا — لا CDN)
+   البناء:  cd dev && npm run editor:css   →  editor/editor.css (مضغوط، يُخدم على /editor/editor.css)
+   الأداة:  dev/node_modules (tailwindcss + @tailwindcss/cli 4.x) — منفصلة تمامًا عن Tailwind 3 الخاص بالثيم.
+   ───────────────────────────────────────────────────────────────────────────────
+   المنهج: «مكوّنات دلالية + @apply» — كل عنصر (topbar، element-item، repeater، menu-item…) صنف
+   دلالي مبني بأدوات Tailwind عبر @apply، لأن هذه الأسماء عقد DOM مع js/ والفحوص الآلية.
+   أدوات Tailwind المباشرة تُستعمل في index.html وjs/ للتعديلات الصغيرة (flex، mt-2، text-ed-danger…).
+
+   الإعداد كله هنا (لا tailwind.config): @theme للرموز (الألوان/الظلال/الخطوط/نقاط التوقف/الحركات)،
+   @custom-variant للوضع الليلي، @utility للأدوات المخصصة، @source لمصادر الأصناف.
+
+   الطبقات (طبقات CSS أصلية @layer — ترتيبها: theme ← base ← components ← utilities):
+   • @layer base        — متغيرات وقت التشغيل (الإطار/الظلال/الخلفية) + أنماط العناصر الأساسية + أشرطة التمرير.
+   • @layer components  — مكوّنات المحرر. تُخرَج كلها (Tailwind 4 لا يحذف CSS المكتوب يدويًا) ⇐ لا safelist.
+   • @utility           — أدوات مخصصة قليلة (direction-ltr/rtl، bidi-isolate) تُولَّد عند الاستعمال فقط.
+
+   CSS الخام المتبقي مقصور على ما لا تعبّر عنه أدوات Tailwind بوضوح: قيم متغيرات وقت التشغيل،
+   الخلفيات/الظلال متعددة الطبقات، الحركة المرتبطة بالتمرير (animation-timeline)، وقاعدة تقليل الحركة العامة.
+
+   • السمة: data-ed-theme="light|dark" على <html> (سكربت مضمن قبل أول رسم + زر #btn-ed-theme).
+   • الألوان: --color-ed-* في @theme (الفاتحة) وتُستبدل قيمها تحت [data-ed-theme=dark] ⇐ bg-ed-primary/15 …
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+@import 'tailwindcss' source(none);
+/* مصادر الأصناف صراحةً (source(none) يمنع مسح بقية المستودع/الثيم) */
+@source './index.html';
+@source './js';
+
+/* الوضع الليلي يتبع data-ed-theme على <html> لا prefers-color-scheme */
+@custom-variant dark (&:where([data-ed-theme='dark'], [data-ed-theme='dark'] *));
+
+@theme {
+  /* نقاط التوقف: نفس 860px التي يعتمدها sidebar.js (التكديس العمودي وتعطيل السحب) */
+  --breakpoint-*: initial;
+  --breakpoint-xs: 480px;
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 861px;
+  --breakpoint-lg: 1101px;
+  --breakpoint-xl: 1281px;
+  --breakpoint-2xl: 1536px;
+
+  --font-sans: 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  --text-2xs: 0.6875rem; /* 11px */
+  --text-2xs--line-height: 1rem;
+  --text-3xs: 0.625rem; /* 10px */
+  --text-3xs--line-height: 0.875rem;
+  --text-13: 0.8125rem; /* 13px */
+  --text-13--line-height: 1.25rem;
+
+  /* الظلال تتبدل مع السمة ⇐ تشير إلى متغيرات وقت التشغيل --sh-* (انظر @layer base) */
+  --shadow-ed-xs: var(--sh-xs);
+  --shadow-ed-sm: var(--sh-sm);
+  --shadow-ed-md: var(--sh-md);
+  --shadow-ed-lg: var(--sh-lg);
+  --shadow-ed-xl: var(--sh-xl);
+  --shadow-ed-glow: var(--sh-glow);
+
+  --ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --ease-device: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* ألوان Tailwind الافتراضية القليلة المستعملة: قيم v3 نفسها (لوحة v4 أكثر تشبعًا) ⇐ نفس المظهر */
+  --color-amber-400: #fbbf24;
+  --color-slate-950: #020617;
+
+  --animate-ed-fade: ed-fade 0.18s ease-out both;
+  --animate-ed-pop: ed-pop 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-ed-slide: ed-slide 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-ed-rise: ed-rise 0.22s ease-out both;
+  --animate-ed-ping: ed-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  --animate-ed-reveal: ed-reveal 0.22s cubic-bezier(0.2, 0, 0, 1);
+  --animate-ed-tooltip: ed-tooltip 0.14s ease-out;
+
+  @keyframes ed-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes ed-pop {
+    from { opacity: 0; transform: translateY(8px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes ed-slide {
+    from { opacity: 0; transform: translateX(-14px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes ed-rise {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes ed-ping {
+    0% { transform: scale(1); opacity: 0.55; }
+    70%, 100% { transform: scale(2.6); opacity: 0; }
+  }
+  @keyframes ed-reveal {
+    from { opacity: 0; transform: translateY(-4px); }
+  }
+  @keyframes ed-tooltip {
+    from { opacity: 0; transform: scale(0.96); }
+  }
+}
+
+/* ألوان المحرر (السمة الفاتحة) — static: تُخرَج كلها لأن js/chrome.js يقرأ --color-ed-panel وقت التشغيل.
+   السمة الليلية تستبدل القيم نفسها في @layer base تحت [data-ed-theme='dark']. */
+@theme static {
+  --color-ed-bg: rgb(241 244 248);
+  --color-ed-canvas: rgb(232 236 242);
+  --color-ed-panel: rgb(255 255 255);
+  --color-ed-panel-2: rgb(248 250 252);
+  --color-ed-panel-3: rgb(239 242 247);
+  --color-ed-border: rgb(225 230 238);
+  --color-ed-border-2: rgb(236 240 245);
+  --color-ed-border-strong: rgb(200 209 221);
+  --color-ed-text: rgb(15 23 42);
+  --color-ed-text-2: rgb(71 85 105);
+  --color-ed-text-3: rgb(95 109 130); /* ≥4.5:1 حتى على panel-3 (WCAG 1.4.3) — كان 98 112 134 = 4.47 */
+  --color-ed-inverse: rgb(17 24 39);
+  --color-ed-on-inverse: rgb(248 250 252);
+  --color-ed-primary: rgb(0 112 124);
+  --color-ed-primary-hover: rgb(0 92 102);
+  --color-ed-primary-soft: rgb(229 245 246);
+  --color-ed-on-primary: rgb(255 255 255);
+  --color-ed-accent: rgb(93 213 196);
+  --color-ed-danger: rgb(198 34 34);
+  --color-ed-danger-soft: rgb(254 240 240);
+  --color-ed-success: rgb(4 118 84);
+  --color-ed-success-soft: rgb(232 248 241);
+  --color-ed-warn: rgb(166 82 6);
+  --color-ed-warn-soft: rgb(254 246 228);
+  --color-ed-info: rgb(37 99 235);
+  --color-ed-scroll: rgb(148 163 184);
+}
+
+/* أدوات مخصصة (لا مقابل لها في Tailwind) */
+@utility direction-ltr {
+  direction: ltr;
+}
+@utility direction-rtl {
+  direction: rtl;
+}
+@utility bidi-isolate {
+  unicode-bidi: isolate;
+}
+/* scrollbar-none الأصلية (scrollbar-width) + احتياط WebKit الأقدم */
+@utility scrollbar-none {
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer base {
+  /* ─────────────────────────────── Design tokens ─────────────────────────────── */
+  :root,
+  [data-ed-theme='light'] {
+    color-scheme: light;
+    /* إطار الجهاز (فاتح): ألمنيوم «سبيس غراي» بطبقتين —
+       طبقة وميض قطرية (إضاءة أعلى-يسار / ظل أسفل-يمين) فوق جسم رمادي متوسّط (#a1abb9 ≈ 1.8:1 مع
+       خلفية المعاينة الفاتحة) فيُقرأ الإطار كجسم معدني حقيقي بلا اسوداد ولا تلاشٍ في البياض. */
+    --bezel-metal:
+      linear-gradient(145deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0) 34%,
+      rgb(15 23 42 / 0.07) 70%, rgb(255 255 255 / 0.34) 100%),
+      linear-gradient(145deg, #cbd2dd 0%, #adb6c3 24%, #a1abb9 52%, #a7b1bf 76%, #c6cdd8 100%);
+    --bezel-rim: rgb(15 23 42 / 0.26); /* حدّ خارجي رفيع يفصله عن خلفية المعاينة الفاتحة */
+    --bezel-edge: rgb(15 23 42 / 0.32); /* شعرة داخلية بين الإطار والشاشة */
+    --bezel-halo: rgb(255 255 255 / 0.75); /* هالة رفع تفصل الجهاز عن اللوح */
+    --device-btn: #98a2b1; /* أزرار الجانب: بدرجة جسم الإطار نفسه */
+    --device-shadow: 0 34px 70px -28px rgb(15 23 42 / 0.36), 0 14px 30px -18px rgb(15 23 42 / 0.22);
+    /* بطاقة المعاينة عند إخفاء إطار الجهاز (وفي سطح المكتب): سطح أبيض داخل بطانة رقيقة
+       بلون الإطار، فتُقرأ المعاينة «بطاقة» مرفوعة عن اللوح لا صفحة بيضاء ملتصقة به.
+       القيم مقيسة من مرجع التصميم: بطانة ≈ 9px (#F1F3F6)، نصف قطر خارجي ≈ 18–20px،
+       وظل ناعم ذروته ≈ 11٪ أسود عند الحافة يتلاشى خلال ≈ 25–30px. */
+    --frame-bg: rgb(241 243 246);
+    --frame-w: 10px;
+    --frame-r: 20px;
+    --frame-shadow: 0 10px 30px -10px rgb(15 23 42 / 0.16), 0 2px 8px -3px rgb(15 23 42 / 0.08);
+    /* لوحة الشعار «بورسلين»: معظم شعارات المتاجر داكنة أو شفافة (شعار المتجر هنا #004956)،
+       فتبقى اللوحة فاتحة في الوضعين لتبقى القراءة ≈ 7.5:1، مع حلقة رقيقة تُجلسها في الشريط.
+       في الوضع الفاتح اللوحة بيضاء مُطفأة قليلًا (بورسلين بارد 97٪ بدل أبيض نقي 100٪) بنفس وصفة
+       الوضع الليلي، فلا تبدو رقعة لامعة ملصوقة فوق الشريط، والحلقة الرمادية تُظهر حدودها. */
+    --logo-tile: rgb(247 250 253 / 0.97);
+    --logo-tile-ring: rgb(15 23 42 / 0.1);
+
+    --sh-xs: 0 1px 2px rgb(15 23 42 / 0.05);
+    --sh-sm: 0 1px 2px rgb(15 23 42 / 0.05), 0 1px 3px rgb(15 23 42 / 0.06);
+    --sh-md: 0 6px 16px -4px rgb(15 23 42 / 0.1), 0 2px 4px -2px rgb(15 23 42 / 0.06);
+    --sh-lg: 0 18px 44px -14px rgb(15 23 42 / 0.22), 0 4px 12px -4px rgb(15 23 42 / 0.08);
+    --sh-xl: 0 32px 90px -24px rgb(15 23 42 / 0.4), 0 0 0 1px rgb(15 23 42 / 0.04);
+    --sh-glow: 0 8px 22px -8px --alpha(var(--color-ed-primary) / 60%);
+
+    --canvas-dot: rgb(15 23 42 / 0.075);
+    --canvas-glow-a: rgb(0 112 124 / 0.1);
+    --canvas-glow-b: rgb(93 213 196 / 0.14);
+
+    --topbar-h: 3.5rem;
+    --rail-w: 3.75rem;
+  }
+
+  [data-ed-theme='dark'] {
+    color-scheme: dark;
+    --color-ed-bg: rgb(9 11 15);
+    --color-ed-canvas: rgb(12 15 20);
+    --color-ed-panel: rgb(18 21 27);
+    --color-ed-panel-2: rgb(23 27 34);
+    --color-ed-panel-3: rgb(31 36 45);
+    --color-ed-border: rgb(38 44 55);
+    --color-ed-border-2: rgb(30 35 44);
+    --color-ed-border-strong: rgb(56 64 79);
+    --color-ed-text: rgb(236 239 244);
+    --color-ed-text-2: rgb(165 174 189);
+    --color-ed-text-3: rgb(130 140 158);
+    --color-ed-inverse: rgb(240 243 247);
+    --color-ed-on-inverse: rgb(14 17 22);
+    --color-ed-primary: rgb(82 217 198);
+    --color-ed-primary-hover: rgb(124 230 214);
+    --color-ed-primary-soft: rgb(19 50 51);
+    --color-ed-on-primary: rgb(2 32 36);
+    --color-ed-accent: rgb(93 213 196);
+    --color-ed-danger: rgb(248 113 113);
+    --color-ed-danger-soft: rgb(58 22 26);
+    --color-ed-success: rgb(52 211 153);
+    --color-ed-success-soft: rgb(14 46 37);
+    --color-ed-warn: rgb(251 191 36);
+    --color-ed-warn-soft: rgb(54 40 10);
+    --color-ed-info: rgb(96 165 250);
+    /* إطار الجهاز (ليلي): تيتانيوم أفتح من اللوح ليفصل الجهاز عن الخلفية الداكنة */
+    /* إطار الجهاز (داكن): نفس وصفة الوضع الفاتح — طبقة وميض فوق جسم معدني، لكن مقلوبة القيمة:
+       اللوح شبه أسود، فيُرفع جسم الإطار إلى رمادي متوسّط (#434b5a ≈ 2.2:1 مع اللوح) بدل الغرافيت
+       الغامق الذي كان يذوب في الظلام، والوميض أخفّ (0.12) لأن التباين المحيط أعلى أصلًا. */
+    --bezel-metal:
+      linear-gradient(145deg, rgb(255 255 255 / 0.12) 0%, rgb(255 255 255 / 0) 30%,
+      rgb(0 0 0 / 0.1) 68%, rgb(255 255 255 / 0.1) 100%),
+      linear-gradient(145deg, #565e6e 0%, #4a5160 22%, #434b5a 52%, #464e5d 78%, #545c6b 100%);
+    --bezel-rim: rgb(255 255 255 / 0.16); /* شعرة مضيئة تفصل الإطار عن اللوح شبه الأسود */
+    --bezel-edge: rgb(0 0 0 / 0.6);
+    --bezel-halo: rgb(0 0 0 / 0.45); /* هالة تعتيم تُبعد اللوح عن الإطار الفاتح */
+    --device-btn: #565e6e; /* أزرار الجانب: بدرجة جسم الإطار نفسه */
+    --device-shadow: 0 36px 80px -26px rgb(0 0 0 / 0.75), 0 16px 34px -18px rgb(0 0 0 / 0.55);
+    /* الوضع الليلي: نفس وصفة البطاقة لكن مقلوبة القيمة — اللوح شبه أسود (12 15 20) فتُرفع
+       البطانة إلى رمادي أدكن من السطح الأبيض بقليل (28 33 41) فلا يبدو السطح مقصوصًا بسكين،
+       والظل أعمق لأن التباين المحيط أعلى. */
+    --frame-bg: rgb(28 33 41);
+    --frame-shadow: 0 14px 36px -12px rgb(0 0 0 / 0.72), 0 2px 8px -3px rgb(0 0 0 / 0.5);
+    /* الوضع الليلي: لوحة الشعار مُطفأة (بورسلين رمادي فاتح بشفافية طفيفة تسمح بتلوين العلامة
+       تحتها) فلا يلمع المربع الأبيض فوق الشريط الداكن، وتبقى قراءة الشعار الداكن ≈ 7.4:1. */
+    --logo-tile: rgb(222 228 236 / 0.94);
+    --logo-tile-ring: rgb(255 255 255 / 0.14);
+    --color-ed-scroll: rgb(116 127 147);
+
+    --sh-xs: 0 1px 2px rgb(0 0 0 / 0.4);
+    --sh-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.3);
+    --sh-md: 0 8px 20px -6px rgb(0 0 0 / 0.55), 0 2px 4px -2px rgb(0 0 0 / 0.4);
+    --sh-lg: 0 22px 50px -14px rgb(0 0 0 / 0.7), 0 4px 12px -4px rgb(0 0 0 / 0.4);
+    --sh-xl: 0 36px 100px -20px rgb(0 0 0 / 0.85), 0 0 0 1px rgb(255 255 255 / 0.04);
+    --sh-glow: 0 8px 24px -8px --alpha(var(--color-ed-primary) / 45%);
+
+    --canvas-dot: rgb(255 255 255 / 0.055);
+    --canvas-glow-a: rgb(82 217 198 / 0.07);
+    --canvas-glow-b: rgb(37 99 235 / 0.07);
+  }
+
+  /* ─────────────────────────────── Base ─────────────────────────────── */
+  html,
+  body {
+    @apply h-full overflow-hidden;
+  }
+  body.editor-shell {
+    /* -webkit-tap-highlight-color: transparent يأتي من preflight الخاص بـ v4 (على html) */
+    @apply flex flex-col bg-ed-bg font-sans text-13 text-ed-text antialiased font-features-['kern','liga'];
+  }
+  .hidden,
+  [hidden] {
+    @apply hidden!;
+  }
+  /* لون الحدود الافتراضي: رمز المحرر بدل currentColor الخاص بـ v4 (وبدل gray-200 في v3 — يناسب السمتين) */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    @apply border-ed-border;
+  }
+  /* placeholder: v4 يجعله currentColor/50% — نثبّت قيمة v3 (#9ca3af) لكل حقل بلا placeholder:text-* خاص */
+  input::placeholder,
+  textarea::placeholder {
+    @apply text-[#9ca3af];
+  }
+  i[class^='sicon'],
+  i[class*=' sicon'] {
+    /* [line-height:1] لا leading-none: في v4 تضبط leading-* المتغير --tw-leading الذي تحترمه text-* لاحقًا،
+       فتفقد الأيقونات ارتفاع سطر text-sm/… في المكوّنات (كما كان في v3) */
+    @apply inline-flex shrink-0 items-center justify-center [line-height:1];
+  }
+  /* preflight v4 يصفّر حشو كل العناصر ⇒ نعيد حشو <option> الافتراضي في المتصفح (قوائم select المنسدلة) */
+  option {
+    @apply px-0.5 pb-px;
+  }
+  /* preflight v3: حقول البحث بمظهر textfield (v4 لا يضبطه) */
+  [type='search'] {
+    @apply [appearance:textfield] -outline-offset-2;
+  }
+  ::selection {
+    @apply bg-ed-primary/25 text-ed-text;
+  }
+  :focus:not(:focus-visible) {
+    /* outline-hidden (v4): بلا إطار عادةً، ويبقى إطار شفاف في وضع التباين العالي (إمكانية الوصول).
+       :not(:focus-visible) ضروري في v4: outline-hidden يضبط --tw-outline-style:none الذي تقرؤه outline-2 أدناه */
+    @apply outline-hidden;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ed-primary;
+  }
+  button,
+  summary,
+  label[for],
+  [role='button'] {
+    @apply cursor-pointer select-none;
+  }
+  button:disabled {
+    @apply cursor-not-allowed;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    @apply accent-ed-primary;
+  }
+  code,
+  kbd {
+    @apply rounded-md bg-ed-panel-3 px-1.5 py-px font-mono text-[0.92em] text-ed-text;
+  }
+  details > summary {
+    @apply list-none;
+  }
+  details > summary::-webkit-details-marker {
+    @apply hidden;
+  }
+
+  /* ── أشرطة تمرير تظهر عند الحاجة (js/scrollbars.js) ──
+     المعيار الحديث scrollbar-width/scrollbar-color (Chrome 121+ · Firefox · Safari 26.2+):
+     المقبض شفاف افتراضيًا ويظهر أثناء التمرير أو عند المرور فوق المسار، ثم يتلاشى.
+     المساحة محجوزة دائمًا ⇐ لا قفز في المحتوى. ::-webkit-scrollbar احتياط للمتصفحات الأقدم فقط. */
+  * {
+    @apply scrollbar-thin scrollbar-thumb-ed-scroll/50 scrollbar-track-transparent;
+  }
+  :where(.has-autohide-scrollbars) * {
+    /* :where = تخصيص صفري: لا يطغى على انتقالات المكوّنات (transition-*) — يفيد العناصر بلا انتقال خاص فقط */
+    @apply scrollbar-thumb-transparent transition-[scrollbar-color] duration-400 ease-[ease-out];
+  }
+  :where(.has-autohide-scrollbars) .is-scrolling {
+    @apply scrollbar-thumb-ed-scroll/62;
+  }
+  :where(.has-autohide-scrollbars) .is-scrollbar-hot {
+    @apply scrollbar-thumb-ed-scroll/90;
+  }
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar {
+      @apply size-2;
+    }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      @apply bg-transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      @apply rounded-full border-2 border-solid border-transparent bg-ed-scroll/50 bg-clip-padding;
+    }
+    :where(.has-autohide-scrollbars) ::-webkit-scrollbar-thumb {
+      @apply bg-transparent;
+    }
+    :where(.has-autohide-scrollbars) :is(.is-scrolling, .is-scrollbar-hot)::-webkit-scrollbar-thumb {
+      @apply bg-ed-scroll/62;
+    }
+    ::-webkit-scrollbar-button {
+      @apply hidden;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(.has-autohide-scrollbars) * {
+      @apply transition-none;
+    }
+  }
+  /* وضع التباين العالي: أشرطة النظام كما هي (إمكانية الوصول) */
+  @media (forced-colors: active) {
+    * {
+      @apply [scrollbar-color:auto]!;
+    }
+  }
+}
+
+
+@layer components {
+  /* ═════════════════════════════ Top bar ═════════════════════════════ */
+  .topbar {
+    @apply relative z-40 flex h-[var(--topbar-h)] shrink-0 items-center gap-3 border-b border-ed-border bg-ed-panel/85 px-3 backdrop-blur-xl lg:px-4;
+  }
+  .topbar::after {
+    /* خط علوي رفيع بلون الهوية */
+    @apply content-[''] pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-linear-to-l/srgb from-ed-accent via-ed-primary to-ed-info opacity-80;
+  }
+  .topbar__brand {
+    @apply flex min-w-0 shrink-0 items-center gap-2.5;
+  }
+  .brand-mark {
+    @apply relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-linear-to-br/srgb from-ed-primary to-ed-accent text-white shadow-ed-glow ring-1 ring-black/5;
+  }
+  [data-ed-theme='dark'] .brand-mark {
+    /* حلقة فاتحة بدل السوداء: في الوضع الليلي حدّ أسود 5% لا يُرى، والفاتحة تُجلس الشريحة على الشريط */
+    @apply ring-white/10;
+  }
+  .topbar__logo {
+    /* لوحة خلفية مستقلّة عن الوضع (--logo-tile) بدل bg-white الثابت:
+       الشعارات شفّافة وداكنة غالبًا، فلوحة داكنة تُخفيها ولوحة بيضاء صارخة تلمع في الوضع الليلي. */
+    @apply absolute inset-0 size-full object-contain p-1;
+    background-color: var(--logo-tile);
+    box-shadow: inset 0 0 0 1px var(--logo-tile-ring);
+  }
+  /* العنوان h1 الوحيد في الصفحة: تحت 1100px مخفي بصريًا فقط (sr-only أدناه) لا display:none — يبقى للقارئ */
+  .topbar__titles {
+    @apply flex min-w-0 flex-col leading-tight;
+  }
+  .topbar__title {
+    @apply max-w-52 truncate text-13 font-bold text-ed-text;
+  }
+  .topbar__meta {
+    @apply mt-0.5 flex min-w-0 max-w-60 items-center gap-1.5 text-3xs leading-4 text-ed-text-3;
+  }
+  .topbar__store {
+    @apply flex min-w-0 items-center gap-1;
+  }
+  .topbar__store > i {
+    @apply shrink-0 text-[0.8125rem] leading-none opacity-80;
+  }
+  .topbar__store > span {
+    @apply truncate font-medium;
+  }
+  .topbar__ver {
+    /* شارة الإصدار: LTR معزولة (bidi) فلا ينقلب ترتيبها داخل السطر العربي ولا تُقص */
+    @apply shrink-0 rounded-sm bg-ed-panel-3 px-1.5 font-mono text-[0.625rem] font-semibold leading-4 text-ed-text-2 bidi-isolate;
+  }
+  .topbar__pages {
+    @apply flex min-w-0 flex-1 items-center justify-center gap-2;
+  }
+  .topbar__actions {
+    @apply flex shrink-0 items-center gap-1.5;
+  }
+
+  /* مجموعات الأزرار (segmented) */
+  .tb-group,
+  .device-switch {
+    @apply inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-ed-border bg-ed-panel-2 p-0.75;
+  }
+  .tb-btn,
+  .device-btn {
+    @apply relative inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-13 font-medium text-ed-text-2 transition duration-150;
+  }
+  .tb-btn i,
+  .device-btn i {
+    @apply text-[17px];
+  }
+  .tb-btn:hover:not(:disabled),
+  .device-btn:hover {
+    @apply bg-ed-panel text-ed-text shadow-ed-xs;
+  }
+  .tb-btn:active:not(:disabled) {
+    @apply scale-95;
+  }
+  .tb-btn:disabled {
+    @apply opacity-40;
+  }
+  .tb-btn[aria-pressed='true'],
+  .device-btn.is-active {
+    @apply bg-ed-panel text-ed-primary shadow-ed-sm ring-1 ring-ed-border;
+  }
+  .tb-btn--ghost {
+    @apply bg-transparent;
+  }
+  .tb-btn--primary {
+    @apply h-9 bg-ed-primary px-4 font-semibold text-ed-on-primary shadow-ed-glow;
+  }
+  .tb-btn--primary:hover:not(:disabled) {
+    @apply bg-ed-primary-hover text-ed-on-primary;
+  }
+  .tb-btn.is-busy i {
+    @apply animate-spin;
+  }
+
+  /* زر الحفظ + نقطة «تعديلات غير محفوظة» */
+  #btn-save {
+    @apply ms-0.5 rounded-xl;
+  }
+  #btn-save.is-dirty::after {
+    @apply content-[''] absolute -inset-e-1 -top-1 size-3 rounded-full bg-ed-warn ring-2 ring-ed-panel;
+  }
+
+  /* شارة مصدر البيانات */
+  .live-badge {
+    @apply h-9 gap-2 rounded-xl border border-ed-border bg-ed-panel-2 ps-2.5 pe-3 text-2xs font-semibold;
+  }
+  .live-badge .lb-text {
+    @apply max-w-38 truncate;
+  }
+  .live-badge::before {
+    @apply content-[''] size-2 shrink-0 rounded-full bg-ed-text-3;
+  }
+  .live-badge > i {
+    @apply hidden;
+  }
+  .live-badge.is-live {
+    @apply border-ed-success/30 bg-ed-success-soft text-ed-success;
+  }
+  .live-badge.is-live::before {
+    @apply bg-ed-success;
+    @apply ring-3 ring-ed-success/20;
+  }
+  .live-badge.is-mock {
+    @apply text-ed-text-2;
+  }
+  .live-badge.is-syncing {
+    @apply border-ed-info/30 bg-ed-info/10 text-ed-info;
+  }
+  .live-badge.is-syncing::before {
+    @apply hidden;
+  }
+  .live-badge.is-syncing > i {
+    @apply inline-flex animate-spin text-sm;
+  }
+
+  /* قائمة الصفحات */
+  .pages-dropdown {
+    @apply relative min-w-0;
+  }
+  .pages-dropdown__btn {
+    @apply flex h-9 w-full min-w-0 max-w-88 items-center gap-2 rounded-xl border border-ed-border bg-ed-panel-2 ps-2 pe-3 text-13 font-semibold text-ed-text shadow-ed-xs transition sm:min-w-52;
+  }
+  .pages-dropdown__btn > i:first-child {
+    @apply grid size-6 place-items-center rounded-lg bg-ed-primary-soft text-sm text-ed-primary;
+  }
+  .pages-dropdown__btn > #pages-dd-label {
+    @apply min-w-0 flex-1 truncate text-start;
+  }
+  .pages-dropdown__chev {
+    @apply -me-1 grid size-6 shrink-0 place-items-center rounded-lg text-ed-text-3 transition-colors duration-200;
+  }
+  .pages-dropdown__chev > i {
+    @apply text-[0.8125rem] leading-none transition-transform duration-300 ease-spring motion-reduce:transition-none;
+  }
+  .pages-dropdown__btn:hover .pages-dropdown__chev {
+    @apply bg-ed-panel-3 text-ed-text;
+  }
+  .pages-dropdown__btn:hover {
+    @apply border-ed-border-strong bg-ed-panel;
+  }
+  .pages-dropdown__btn[aria-expanded='true'] {
+    @apply border-ed-primary/50 bg-ed-panel ring-4 ring-ed-primary/10;
+  }
+  .pages-dropdown__btn[aria-expanded='true'] .pages-dropdown__chev {
+    @apply bg-ed-primary-soft text-ed-primary;
+  }
+  .pages-dropdown__btn[aria-expanded='true'] .pages-dropdown__chev > i {
+    @apply rotate-180;
+  }
+  .pages-dropdown__menu {
+    @apply invisible fixed left-1/2 z-50 grid w-[min(40rem,calc(100vw-1.5rem))] -translate-x-1/2 translate-y-1 grid-cols-1 content-start gap-1 overflow-y-auto overscroll-contain rounded-2xl border border-ed-border bg-ed-panel p-2 opacity-0 shadow-ed-xl transition duration-200 sm:grid-cols-2;
+    @apply top-[var(--pages-menu-top,4rem)] max-h-[calc(100dvh-var(--pages-menu-top,4rem)-1rem)];
+  }
+  .pages-dropdown__menu.is-open {
+    @apply visible translate-y-0 opacity-100;
+  }
+  @media (min-width: 861px) {
+    .pages-dropdown__menu {
+      @apply absolute inset-s-0 top-[calc(100%+0.5rem)] translate-x-0;
+      @apply left-auto max-h-[calc(100dvh-5.5rem)] origin-top-right;
+    }
+  }
+  .pdd-group {
+    @apply rounded-xl p-1.5;
+  }
+  .pdd-group__title {
+    @apply px-2 pb-1.5 pt-1 text-3xs font-bold uppercase tracking-wider text-ed-text-3;
+  }
+  .pdd-group__items {
+    @apply flex flex-col gap-px;
+  }
+  .pdd-item {
+    @apply relative flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-start text-13 text-ed-text-2 transition;
+  }
+  .pdd-item > span {
+    @apply min-w-0 flex-1 truncate;
+  }
+  .pdd-item:hover {
+    @apply bg-ed-panel-3 text-ed-text;
+  }
+  .pdd-item.is-active {
+    @apply bg-ed-primary-soft font-semibold text-ed-primary;
+  }
+  .pdd-item.is-active::before {
+    @apply content-[''] absolute inset-y-2 inset-s-0 w-0.75 rounded-full bg-ed-primary;
+  }
+  .pdd-hooks {
+    @apply text-xs text-ed-text-3 leading-none;
+  }
+  .pdd-item.is-active .pdd-hooks {
+    @apply text-ed-primary;
+  }
+
+  /* مؤشر الرصد الحي (HMR) */
+  .hot-indicator {
+    @apply hidden h-7 shrink-0 items-center gap-1.5 rounded-full border border-ed-success/25 bg-ed-success-soft px-2.5 text-2xs font-semibold text-ed-success transition md:inline-flex;
+  }
+  .hot-indicator__dot {
+    @apply relative size-2 rounded-full bg-ed-success;
+  }
+  .hot-indicator__dot::after {
+    @apply content-[''] absolute inset-0 animate-ed-ping rounded-full bg-ed-success motion-reduce:animate-none;
+  }
+  .hot-indicator__label {
+    @apply hidden xl:inline;
+  }
+  .hot-indicator.is-off {
+    @apply border-ed-border bg-ed-panel-2 text-ed-text-3;
+  }
+  .hot-indicator.is-off .hot-indicator__dot {
+    @apply bg-ed-text-3;
+  }
+  .hot-indicator.is-off .hot-indicator__dot::after {
+    @apply hidden;
+  }
+  .hot-indicator.is-flash {
+    @apply scale-105 ring-4 ring-ed-success/25;
+  }
+
+  /* ═════════════════════════════ Layout ═════════════════════════════ */
+  .editor-layout {
+    --sidebar-w: 420px;
+    /* direction-ltr: المعاينة يسارًا والشريط يمينًا كما في محرر سلة */
+    @apply relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_10px_var(--sidebar-w)] grid-rows-[minmax(0,1fr)] direction-ltr;
+  }
+  .editor-layout > * {
+    @apply direction-rtl;
+  }
+  .editor-layout.is-sidebar-collapsed {
+    @apply grid-cols-[minmax(0,1fr)_0_var(--rail-w)];
+  }
+  .is-resizing,
+  .is-resizing * {
+    @apply select-none cursor-col-resize!;
+  }
+  .is-resizing iframe {
+    @apply pointer-events-none;
+  }
+  .sidebar-resize-shield {
+    @apply fixed inset-0 z-80 cursor-col-resize;
+  }
+
+  /* ── منطقة المعاينة ── */
+  .preview-area {
+    @apply relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-ed-canvas;
+    background-image: radial-gradient(60rem 30rem at 15% -10%, var(--canvas-glow-a), transparent 60%),
+      radial-gradient(50rem 30rem at 110% 110%, var(--canvas-glow-b), transparent 60%),
+      radial-gradient(var(--canvas-dot) 1px, transparent 1.2px);
+    background-size: auto, auto, 18px 18px;
+  }
+  .preview-frame-wrap {
+    /* items-stretch + هوامش auto على المنصة = توسيط «آمن»: لا يُقص الجهاز عند تجاوزه المساحة (وضع 100%) */
+    @apply relative flex min-h-0 flex-1 flex-col items-stretch gap-3 overflow-auto p-3 lg:p-5;
+  }
+  .device-stage {
+    @apply relative min-h-0 w-full flex-1;
+  }
+  #preview-frame {
+    /* بطاقة المعاينة (سطح المكتب + الجوال/التابلت مع إطار الجهاز مخفيًا):
+       سطح أبيض داخل بطانة بسُمك --frame-w ولون --frame-bg، بزوايا --frame-r وظل --frame-shadow.
+       لا حلقة (ring) ولا حدّ شعري: البطانة نفسها هي الحد، كما في مرجع التصميم.
+       ملاحظة: device.js يقرأ borderTopWidth لحساب مقاس المنصة ⇐ البطانة «حدّ» لا padding. */
+    @apply block h-full w-full rounded-(--frame-r) border-(length:--frame-w) border-(color:--frame-bg) bg-white shadow-[var(--frame-shadow)];
+  }
+
+  /* ── الجوال والتابلت: مقاس قياسي حقيقي + تحجيم بصري (js/device.js يضبط --dev-w/--dev-h/--dev-s) ── */
+  .preview-frame-wrap[data-device='mobile'] {
+    --bezel-w: 7px; /* إطار نحيف عصري (iPhone 15 ≈ 6–8pt) */
+    --screen-r: 47px; /* نصف قطر شاشة iPhone 15 (pt) */
+  }
+  .preview-frame-wrap[data-device='tablet'] {
+    --bezel-w: 10px;
+    --screen-r: 18px; /* نصف قطر شاشة iPad Air */
+  }
+  :is(.preview-frame-wrap[data-device='mobile'], .preview-frame-wrap[data-device='tablet']) .device-stage {
+    @apply m-auto w-auto flex-none transition-[width,height] duration-300 ease-device;
+  }
+  :is(.preview-frame-wrap[data-device='mobile'], .preview-frame-wrap[data-device='tablet']) #preview-frame {
+    /* transform (لا scale) عمدًا: المقاس القياسي الحقيقي يُرسم ثم يُحجَّم بصريًا من الزاوية */
+    @apply absolute left-0 top-0 box-content h-(--dev-h,844px) w-(--dev-w,390px) max-w-none origin-top-left rounded-(--frame-r);
+    @apply transform-[scale(var(--dev-s,1))] transition-[transform,border-radius] duration-300 ease-device;
+  }
+  /* إطار الجهاز: معدن متدرج عبر background-clip (border-image يُلغي الزوايا المستديرة) */
+  :is(.preview-frame-wrap[data-device='mobile'], .preview-frame-wrap[data-device='tablet'])[data-bezel='on'] #preview-frame {
+    /* شعرة داخلية: outline بإزاحة سالبة = سُمك الإطار ⇐ تُرسم على حافة الإطار الداخلية (تتبع الزوايا) لا فوق الصفحة */
+    @apply rounded-[calc(var(--screen-r)+var(--bezel-w))] border-(length:--bezel-w) border-transparent outline-1 outline-solid outline-(color:--bezel-edge) outline-offset-[calc(-1*var(--bezel-w))];
+    /* معدن متدرج عبر background-clip + حلقة/هالة/ظل الجهاز (طبقات متعددة ⇐ CSS مباشر) */
+    background: linear-gradient(#fff, #fff) padding-box, var(--bezel-metal) border-box;
+    box-shadow: 0 0 0 1px var(--bezel-rim), 0 0 0 calc(1px + 2px / var(--dev-s, 1)) var(--bezel-halo), var(--device-shadow);
+  }
+  /* أزرار جانبية خفيفة للجوال الطولي (تتحجم مع الجهاز) */
+  .preview-frame-wrap[data-device='mobile'][data-bezel='on'][data-orient='portrait'] .device-stage::before,
+  .preview-frame-wrap[data-device='mobile'][data-bezel='on'][data-orient='portrait'] .device-stage::after {
+    @apply content-[''] pointer-events-none absolute w-[calc(3px*var(--dev-s,1))] bg-(--device-btn);
+  }
+  .preview-frame-wrap[data-device='mobile'][data-bezel='on'][data-orient='portrait'] .device-stage::before {
+    @apply -right-[calc(3px*var(--dev-s,1))] top-[calc(196px*var(--dev-s,1))] h-[calc(88px*var(--dev-s,1))] rounded-r-[3px];
+  }
+  .preview-frame-wrap[data-device='mobile'][data-bezel='on'][data-orient='portrait'] .device-stage::after {
+    @apply -left-[calc(3px*var(--dev-s,1))] top-[calc(170px*var(--dev-s,1))] h-[calc(56px*var(--dev-s,1))] rounded-l-[3px] shadow-[0_calc(72px*var(--dev-s,1))_0_var(--device-btn)];
+  }
+  .editor-layout.is-resizing .device-stage,
+  .editor-layout.is-resizing #preview-frame {
+    @apply transition-none;
+  }
+
+  /* شريط أدوات الجهاز */
+  .device-toolbar {
+    @apply hidden;
+  }
+  :is(.preview-frame-wrap[data-device='mobile'], .preview-frame-wrap[data-device='tablet']) .device-toolbar {
+    @apply sticky inset-s-0 top-0 z-10 flex max-w-full shrink-0 items-center gap-1 self-center rounded-full border border-ed-border bg-ed-panel/85 p-1 ps-3 text-2xs text-ed-text-2 shadow-ed-sm backdrop-blur-md;
+  }
+  /* مخفي من إعدادات المحرر (data-toolbar=off) */
+  .preview-frame-wrap[data-toolbar='off'] .device-toolbar {
+    @apply hidden;
+  }
+  .device-toolbar__info {
+    @apply flex min-w-0 items-center gap-1.5 whitespace-nowrap;
+  }
+  .device-toolbar__info > i {
+    @apply text-sm text-ed-primary;
+  }
+  .device-toolbar__info > b {
+    @apply font-semibold text-ed-text;
+  }
+  .device-toolbar__dims {
+    @apply font-mono text-3xs tabular-nums text-ed-text-3;
+  }
+  .device-toolbar__sep {
+    @apply mx-1 h-4 w-px shrink-0 bg-ed-border;
+  }
+  .device-zoom {
+    @apply flex shrink-0 items-center rounded-full bg-ed-panel-2 p-0.5;
+  }
+  .device-zoom button {
+    @apply inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-3xs font-semibold text-ed-text-3 transition-colors hover:text-ed-text;
+  }
+  .device-zoom button[aria-pressed='true'] {
+    @apply bg-ed-panel text-ed-text shadow-ed-xs ring-1 ring-ed-border;
+  }
+  .device-toolbar__zoom {
+    @apply min-w-12 shrink-0 text-center font-mono text-3xs font-semibold tabular-nums text-ed-text-2;
+  }
+  .device-toolbar__btn {
+    @apply grid size-7 shrink-0 place-items-center rounded-full text-sm text-ed-text-2 transition-colors hover:bg-ed-panel-2 hover:text-ed-text;
+  }
+  .device-toolbar__btn > i {
+    @apply transition-transform duration-300 motion-reduce:transition-none;
+  }
+  .device-toolbar__btn[aria-pressed='true'] {
+    @apply bg-ed-primary-soft text-ed-primary;
+  }
+  .device-toolbar__btn[aria-pressed='true'] > i {
+    @apply -rotate-90;
+  }
+  :is(.preview-frame-wrap[data-device='mobile'], .preview-frame-wrap[data-device='tablet'])[data-toolbar='on'] .frame-loading {
+    @apply top-16;
+  }
+  .frame-loading {
+    @apply pointer-events-none absolute left-1/2 top-5 z-10 inline-flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-ed-border bg-ed-panel/90 py-2 pe-4 ps-3 text-2xs font-semibold text-ed-text-2 shadow-ed-lg backdrop-blur-md animate-ed-rise;
+  }
+  .frame-loading__spin {
+    @apply size-4 animate-spin rounded-full border-2 border-ed-primary/25 border-t-ed-primary;
+  }
+
+  /* شريط الحالة */
+  .preview-statusbar {
+    @apply flex h-9 shrink-0 items-center justify-between gap-3 border-t border-ed-border bg-ed-panel/80 px-3 text-2xs text-ed-text-3 backdrop-blur-md;
+  }
+  .status-msg {
+    @apply flex min-w-0 items-center gap-2 truncate font-medium text-ed-text-2;
+  }
+  .status-msg::before {
+    @apply content-[''] size-1.5 shrink-0 rounded-full bg-ed-success ring-3 ring-ed-success/[0.18];
+  }
+  .status-meta {
+    @apply flex shrink-0 items-center gap-1;
+  }
+  .status-chip {
+    @apply inline-flex h-6 items-center gap-1 rounded-md border border-ed-border-2 bg-ed-panel-2 px-1.5 font-mono text-3xs text-ed-text-2;
+  }
+  .status-chip i {
+    @apply text-[11px] text-ed-text-3;
+  }
+
+  /* ── الفاصل القابل للسحب ── */
+  .sidebar-resizer {
+    @apply relative z-20 cursor-col-resize touch-none bg-transparent outline-hidden;
+  }
+  .sidebar-resizer::after {
+    @apply content-[''] absolute inset-y-0 right-0 w-px bg-ed-border transition-all duration-150;
+  }
+  .sidebar-resizer::before {
+    @apply content-[''] absolute left-1/2 top-1/2 h-10 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ed-border-strong opacity-0 transition duration-150;
+  }
+  .sidebar-resizer:hover::before,
+  .sidebar-resizer:focus-visible::before,
+  .sidebar-resizer.is-dragging::before {
+    @apply bg-ed-primary opacity-100;
+  }
+  .sidebar-resizer:hover::after,
+  .sidebar-resizer:focus-visible::after,
+  .sidebar-resizer.is-dragging::after {
+    @apply w-0.5 bg-ed-primary/60;
+  }
+  .sidebar-resizer:focus-visible {
+    @apply outline-hidden; /* المؤشر المرئي هو المقبض نفسه */
+  }
+  .is-sidebar-collapsed .sidebar-resizer {
+    @apply pointer-events-none invisible;
+  }
+
+  /* ═════════════════════════════ Sidebar ═════════════════════════════ */
+  .editor-sidebar {
+    @apply relative flex min-h-0 min-w-0 overflow-hidden border-s border-ed-border bg-ed-panel;
+  }
+  .editor-tabs {
+    @apply flex w-[var(--rail-w)] shrink-0 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden border-e border-ed-border bg-ed-panel-2 py-2.5 scrollbar-none;
+  }
+  .etab,
+  .sidebar-toggle {
+    @apply relative grid size-11 shrink-0 place-items-center rounded-xl text-ed-text-3 transition duration-150;
+  }
+  .etab i {
+    @apply text-xl transition-transform duration-200;
+  }
+  .etab:hover,
+  .sidebar-toggle:hover {
+    @apply bg-ed-panel text-ed-text shadow-ed-xs;
+  }
+  .etab:hover i {
+    @apply scale-110;
+  }
+  .etab.is-active {
+    @apply bg-ed-primary-soft text-ed-primary;
+  }
+  .etab.is-active::before {
+    @apply content-[''] absolute -inset-s-2.5 top-1/2 h-6 w-0.75 -translate-y-1/2 rounded-e-full bg-ed-primary;
+  }
+  .sidebar-toggle {
+    @apply mb-1.5;
+  }
+  .sidebar-toggle::after {
+    @apply content-[''] absolute -bottom-1.5 left-1/2 h-px w-6 -translate-x-1/2 bg-ed-border;
+  }
+  .sidebar-toggle__icon {
+    @apply size-5.5;
+  }
+  .sidebar-toggle__arrow {
+    @apply transition-transform;
+  }
+
+  .sidebar-body {
+    @apply @container/sidebar flex min-h-0 min-w-0 flex-1 flex-col;
+  }
+  .sidebar-toolbar {
+    @apply flex h-11 shrink-0 items-center justify-between gap-2 border-b border-ed-border px-4;
+  }
+  .sidebar-toolbar strong {
+    @apply flex items-center gap-2 text-2xs font-bold uppercase tracking-wider text-ed-text-3;
+  }
+  #sidebar-width-label {
+    @apply rounded-md bg-ed-panel-3 px-1.5 py-0.5 font-mono text-3xs text-ed-text-3 opacity-0 transition-opacity;
+  }
+  .editor-sidebar:hover #sidebar-width-label,
+  .is-resizing #sidebar-width-label {
+    @apply opacity-100;
+  }
+
+  /* اللوحات + الصفحات الفرعية */
+  .editor-panels {
+    @apply relative min-h-0 flex-1 overflow-hidden;
+  }
+  .epanel {
+    @apply hidden;
+  }
+  .epanel.is-active {
+    @apply flex h-full flex-col overflow-y-auto overscroll-contain animate-ed-fade scrollbar-gutter-stable;
+  }
+  .editor-panels[data-sidebar-view]:not([data-sidebar-view='root']) > .epanel {
+    @apply invisible;
+  }
+  .epanel__head {
+    @apply sticky top-0 z-5 border-b border-ed-border bg-ed-panel/90 px-5 pb-3.5 pt-4 backdrop-blur-xl;
+  }
+  .epanel__head h2 {
+    @apply text-[0.95rem] font-bold tracking-tight text-ed-text;
+  }
+  .epanel__head .epanel__hint {
+    @apply mt-1;
+  }
+  .epanel__hint {
+    @apply text-2xs leading-relaxed text-ed-text-3;
+  }
+  .epanel__body {
+    @apply flex flex-col gap-3 p-4;
+  }
+  .editor-panels > .sidebar-page {
+    @apply absolute inset-0 z-10 flex flex-col bg-ed-panel animate-ed-slide motion-reduce:animate-none;
+  }
+
+  /* ظل رأس اللوحة عند التمرير (scroll-driven — تحسين تدريجي) */
+  @supports (animation-timeline: scroll()) {
+    .epanel.is-active > .epanel__head {
+      animation: ed-head-shadow linear both;
+      animation-timeline: scroll(nearest block);
+      animation-range: 0 32px;
+    }
+    @keyframes ed-head-shadow {
+      from {
+        box-shadow: none;
+      }
+      to {
+        box-shadow: 0 10px 24px -18px rgb(0 0 0 / 0.45);
+      }
+    }
+  }
+
+  /* تلميح شريط الأيقونات (عنصر واحد على body يضعه sidebar.js) */
+  .rail-tooltip {
+    @apply pointer-events-none fixed z-70 max-w-65 rounded-lg bg-ed-inverse px-2.5 py-1.5 text-2xs font-semibold leading-snug text-ed-on-inverse shadow-ed-lg;
+    @apply animate-ed-tooltip;
+  }
+  .rail-tooltip::after {
+    @apply content-[''] absolute size-2 rotate-45 bg-ed-inverse;
+  }
+  .rail-tooltip[data-side='left']::after {
+    @apply -right-1 top-[calc(var(--tip-arrow-y,50%)-4px)];
+  }
+  .rail-tooltip[data-side='right']::after {
+    @apply -left-1 top-[calc(var(--tip-arrow-y,50%)-4px)];
+  }
+  .rail-tooltip[data-side='top']::after {
+    @apply -bottom-1 left-[calc(var(--tip-arrow-x,50%)-4px)];
+  }
+  .rail-tooltip[data-side='bottom']::after {
+    @apply -top-1 left-[calc(var(--tip-arrow-x,50%)-4px)];
+  }
+
+  /* ═════════════════════════════ Cards & structure ═════════════════════════════ */
+  .stats-box,
+  .hot-box,
+  .editor-preference-card,
+  .menu-editor,
+  .setting-group {
+    @apply rounded-2xl border border-ed-border bg-ed-panel p-4 shadow-ed-xs;
+  }
+  .stats-box h3,
+  .hot-box h3,
+  .editor-preference-card h3,
+  .about-box h3 {
+    @apply mb-3 flex items-center gap-2 text-13 font-bold text-ed-text;
+  }
+  .stats-box h3 > i,
+  .hot-box h3 > i,
+  .editor-preference-card h3 > i {
+    @apply grid size-7 place-items-center rounded-lg bg-ed-primary-soft text-sm text-ed-primary;
+  }
+
+  /* هيكل الصفحة (details) */
+  .structure {
+    @apply overflow-hidden rounded-2xl border border-ed-border bg-ed-panel shadow-ed-xs;
+  }
+  .structure > summary {
+    @apply flex items-center gap-2.5 px-4 py-3 text-13 font-bold text-ed-text transition hover:bg-ed-panel-2;
+  }
+  .structure > summary > i {
+    @apply grid size-7 place-items-center rounded-lg bg-ed-primary-soft text-sm text-ed-primary;
+  }
+  .structure > summary::after,
+  .sgroup__head::after,
+  details > summary.setting-group__title::after,
+  .adv-vis > summary::after,
+  .live-test-details > summary::after {
+    @apply content-[''] ms-auto size-2 shrink-0 border-b-[1.5px] border-l-[1.5px] border-current text-ed-text-3 transition-transform duration-200 transform-[rotate(45deg)];
+  }
+  .structure[open] > summary::after,
+  .sgroup[open] > .sgroup__head::after,
+  details[open] > summary.setting-group__title::after,
+  .adv-vis[open] > summary::after,
+  .live-test-details[open] > summary::after {
+    @apply transform-[rotate(-45deg)_translateY(-2px)];
+  }
+  .structure__body {
+    @apply flex flex-col gap-2 border-t border-ed-border-2 bg-ed-panel-2/60 p-2.5;
+  }
+  .sgroup {
+    @apply overflow-hidden rounded-xl border border-ed-border bg-ed-panel;
+  }
+  .sgroup__head {
+    @apply flex items-center gap-2 px-3.5 py-2.5 text-13 font-semibold text-ed-text transition hover:bg-ed-panel-2;
+  }
+  .sgroup__src {
+    @apply ms-auto rounded-md border border-ed-border-2 bg-ed-panel-2 px-1.5 py-px font-mono text-3xs font-medium text-ed-text-3;
+  }
+  .sgroup__body {
+    @apply flex flex-col gap-1.5 border-t border-ed-border-2 p-2;
+  }
+  .structure__head {
+    @apply px-1 pb-0.5 pt-1.5 text-3xs font-bold uppercase tracking-wider text-ed-text-3;
+  }
+  .structure__note {
+    @apply px-1;
+  }
+  .structure__item {
+    @apply flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-start text-13 font-medium text-ed-text transition;
+  }
+  .structure__item > i:first-child {
+    @apply grid size-7 place-items-center rounded-lg bg-ed-panel-3 text-sm text-ed-text-2 transition;
+  }
+  .structure__item .sgo {
+    @apply ms-auto text-xs text-ed-text-3 transition-transform;
+  }
+  .structure__item:hover {
+    @apply bg-ed-panel-2;
+  }
+  .structure__item:hover > i:first-child {
+    @apply bg-ed-primary-soft text-ed-primary;
+  }
+  .structure__item:hover .sgo {
+    @apply -translate-x-0.5 text-ed-primary;
+  }
+  .ps-field {
+    @apply flex flex-col gap-1.5 rounded-xl border border-ed-border bg-ed-panel p-3;
+  }
+  .ps-field label,
+  .page-context-box label {
+    @apply text-2xs font-bold text-ed-text-2;
+  }
+  .page-context-box {
+    @apply flex flex-col gap-2 rounded-2xl border border-ed-primary/25 bg-ed-primary-soft/60 p-3.5;
+  }
+  .zone-row {
+    @apply flex items-center gap-2.5 rounded-lg border border-dashed border-ed-border-strong bg-ed-panel-2 px-3 py-2 text-13 text-ed-text-2;
+  }
+  .zone-row > i:first-child {
+    @apply text-sm text-ed-text-3;
+  }
+  .zone-row + .zone-row {
+    @apply mt-1.5;
+  }
+  .zone-row__title {
+    @apply min-w-0 flex-1 truncate font-medium;
+  }
+  .zone-row__lock {
+    @apply text-xs text-ed-text-3 leading-none;
+  }
+  .zone-row.is-off {
+    @apply opacity-55;
+  }
+  .zone-row.is-off .zone-row__title {
+    @apply line-through;
+  }
+
+  /* ── عناصر الصفحة ── */
+  .element-list,
+  #ps-blocks {
+    @apply flex flex-col gap-1.5;
+  }
+  .element-item {
+    /* select-none: كان ضمنيًا مع draggable=true الأصلي — نُبقيه صريحًا (صف قائمة لا نص للتحديد) */
+    @apply relative flex select-none items-center gap-2 rounded-xl border border-ed-border bg-ed-panel p-1.5 pe-2 transition duration-150;
+  }
+  .element-item:hover {
+    @apply border-ed-border-strong shadow-ed-sm;
+  }
+  .element-item:active {
+    @apply cursor-grabbing;
+  }
+  .element-item.is-flash {
+    @apply ring-4 ring-ed-primary/25;
+  }
+  .element-item.is-hidden-el {
+    @apply border-dashed bg-ed-panel-2;
+  }
+  .element-item.is-hidden-el .element-item__icon,
+  .element-item.is-hidden-el .element-item__body {
+    @apply opacity-50;
+  }
+  .element-item.is-hidden-el .element-item__title {
+    @apply line-through decoration-ed-text-3;
+  }
+  .el-drag-handle {
+    /* زر (js/sortable.js): touch-none ⇐ اللمس يسحب بدل تمرير اللوحة · المؤشر الخشن (لمس): هدف أعرض */
+    @apply grid h-9 w-4 shrink-0 cursor-grab touch-none place-items-center rounded-md text-sm text-ed-text-3 transition hover:bg-ed-panel-3 hover:text-ed-text-2 active:cursor-grabbing pointer-coarse:w-7;
+  }
+  .el-drag-handle[aria-pressed='true'] {
+    @apply bg-ed-primary text-ed-on-primary;
+  }
+  .element-item__icon {
+    @apply grid size-9 shrink-0 place-items-center rounded-lg bg-linear-to-br/srgb from-ed-primary-soft to-ed-panel-3 text-base text-ed-primary;
+  }
+  .element-item__body {
+    @apply min-w-0 flex-1;
+  }
+  .element-item__title {
+    @apply truncate text-13 font-semibold text-ed-text;
+  }
+  .element-item__path {
+    @apply truncate text-right font-mono text-3xs text-ed-text-3 direction-ltr;
+  }
+  .element-item__actions {
+    @apply flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity;
+  }
+  .element-item:hover .element-item__actions,
+  .element-item:focus-within .element-item__actions {
+    @apply opacity-100;
+  }
+  /* بالفأرة: الأزرار تطفو فوق نهاية السطر عند المرور فقط ← العنوان يأخذ العرض كاملًا. باللمس تبقى ظاهرة. */
+  @media (hover: hover) and (pointer: fine) {
+    .element-item__actions {
+      @apply absolute inset-e-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-linear-to-l/srgb from-ed-panel/0 to-ed-panel to-[1.75rem] py-0.5 ps-8 opacity-0 transition duration-150;
+    }
+    .element-item.is-hidden-el .element-item__actions {
+      @apply from-ed-panel-2/0 to-ed-panel-2;
+    }
+    .element-item:hover .element-item__actions,
+    .element-item:focus-within .element-item__actions {
+      @apply opacity-100;
+    }
+  }
+  .el-act {
+    @apply grid size-7 place-items-center rounded-md text-sm text-ed-text-3 transition;
+  }
+  .el-act:hover {
+    @apply bg-ed-panel-3 text-ed-text;
+  }
+  .el-act--edit:hover,
+  .el-act--copy:hover {
+    @apply bg-ed-primary-soft text-ed-primary;
+  }
+  .el-act--eye.is-active {
+    @apply text-ed-text-2;
+  }
+  .el-act--danger:hover {
+    @apply bg-ed-danger-soft text-ed-danger;
+  }
+  #ps-blocks .el-drag-handle {
+    @apply flex;
+  }
+
+  .btn-add-element {
+    @apply mt-1 flex h-10 w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-dashed border-ed-border-strong text-13 font-semibold text-ed-primary transition;
+  }
+  .btn-add-element:hover {
+    @apply border-ed-primary bg-ed-primary-soft;
+  }
+  .btn-save-panel {
+    @apply flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-ed-primary text-13 font-semibold text-ed-on-primary shadow-ed-glow transition hover:bg-ed-primary-hover active:scale-[.99];
+  }
+  .btn-store-restore {
+    @apply w-full;
+  }
+
+  /* ── مكتبة الأقسام (صفحة فرعية) ── */
+  .element-library {
+    @apply flex flex-col;
+  }
+  .library__head {
+    @apply sticky top-0 z-5 flex flex-wrap items-center gap-2.5 border-b border-ed-border bg-ed-panel/90 px-4 py-3 backdrop-blur-xl;
+  }
+  .library__head strong {
+    @apply min-w-0 flex-1 text-[0.95rem] font-bold;
+  }
+  .library__head .ce-back {
+    @apply order-first;
+  }
+  .library__search-wrap {
+    @apply relative order-last flex w-full items-center;
+  }
+  .library__search-wrap > i {
+    @apply pointer-events-none absolute inset-s-3 text-sm text-ed-text-3;
+  }
+  .library__search {
+    @apply h-10 w-full rounded-xl border border-ed-border bg-ed-panel-2 pe-3 ps-9 text-13 text-ed-text outline-hidden transition placeholder:text-ed-text-3;
+  }
+  .library__search:focus {
+    @apply border-ed-primary/60 bg-ed-panel ring-4 ring-ed-primary/10;
+  }
+  .library__grid {
+    @apply grid min-h-0 flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(150px,1fr))] content-start gap-3 overflow-y-auto overscroll-contain p-4;
+  }
+  .library-item {
+    @apply relative flex flex-col overflow-hidden rounded-xl border border-ed-border bg-ed-panel text-start transition duration-200 ease-spring;
+  }
+  .library-item:hover {
+    @apply -translate-y-0.5 border-ed-primary/50 shadow-ed-md;
+  }
+  .lib-prev {
+    @apply relative grid aspect-[16/10] place-items-center overflow-hidden border-b border-ed-border-2 bg-ed-panel-2 text-ed-text-3 transition-colors;
+  }
+  .lib-prev svg {
+    @apply h-auto w-[88%];
+  }
+  .library-item:hover .lib-prev {
+    @apply bg-ed-primary-soft text-ed-primary;
+  }
+  .lib-thumb {
+    @apply absolute inset-0 size-full object-cover;
+  }
+  .lib-ico {
+    @apply absolute inset-s-2 top-2 grid size-7 place-items-center rounded-lg bg-ed-panel/95 text-sm text-ed-primary shadow-ed-sm ring-1 ring-ed-border;
+  }
+  .lib-star {
+    @apply absolute inset-e-2 top-2 grid size-6 place-items-center rounded-full bg-amber-400 text-xs text-white shadow-ed-sm;
+  }
+  .library-item > strong {
+    @apply line-clamp-2 px-3 pt-2.5 text-13 font-semibold leading-snug text-ed-text;
+  }
+  .lib-meta {
+    @apply flex flex-wrap items-center gap-1 px-3 pb-3 pt-1.5;
+  }
+  .lib-badge,
+  .lib-count,
+  .lib-used,
+  .ml-badge,
+  .menu-src,
+  .menu-lang,
+  .rep-count,
+  .pp-count {
+    @apply inline-flex h-5 items-center rounded-md px-1.5 text-3xs font-semibold;
+  }
+  .lib-badge {
+    @apply bg-ed-panel-3 text-ed-text-2;
+  }
+  .lib-badge--custom {
+    @apply bg-ed-primary-soft text-ed-primary;
+  }
+  .lib-count {
+    @apply px-0 font-medium text-ed-text-3;
+  }
+  .lib-used {
+    @apply bg-ed-success-soft text-ed-success;
+  }
+
+  /* ── محرر العنصر (صفحة فرعية) ── */
+  .component-editor {
+    @apply flex flex-col;
+  }
+  .component-editor__head {
+    @apply sticky top-0 z-5 flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-ed-border bg-ed-panel/90 px-3 py-2.5 backdrop-blur-xl;
+  }
+  .ce-back {
+    @apply inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-ed-border bg-ed-panel px-2.5 text-2xs font-semibold text-ed-text-2 shadow-ed-xs transition;
+  }
+  .ce-back:hover {
+    @apply border-ed-border-strong text-ed-text;
+  }
+  .ce-back:hover > .sicon-arrow-right {
+    @apply translate-x-0.5;
+  }
+  .ce-back > i {
+    @apply text-xs transition-transform;
+  }
+  .ce-ico {
+    @apply grid size-8 shrink-0 place-items-center rounded-lg bg-ed-primary-soft text-base text-ed-primary;
+  }
+  .component-editor__head #ce-title {
+    @apply min-w-0 flex-1 truncate text-sm font-bold;
+  }
+  .ce-path {
+    @apply order-last w-full truncate ps-10 text-right font-mono text-3xs text-ed-text-3 direction-ltr;
+  }
+  .ce-reset {
+    @apply text-ed-text-3;
+  }
+  .ce-reset:hover {
+    @apply border-ed-danger/40 bg-ed-danger-soft text-ed-danger;
+  }
+  .component-editor__body {
+    @apply flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4 scrollbar-gutter-stable;
+  }
+  .component-editor__body > *,
+  .epanel__body > *,
+  .compat-panel > *,
+  .sidebar-page > * {
+    @apply shrink-0;
+  }
+  .component-editor__body,
+  .library__grid,
+  .pp-grid {
+    @apply shrink;
+  }
+  .ce-note {
+    @apply rounded-xl border border-ed-info/20 bg-ed-info/5 p-3;
+  }
+  .readonly-note {
+    @apply rounded-lg bg-ed-panel-2 p-2.5;
+  }
+
+  /* ═════════════════════════════ Settings & fields ═════════════════════════════ */
+  .setting-group {
+    @apply flex flex-col py-3;
+  }
+  .setting-group__title {
+    @apply mb-1 flex items-center gap-2 border-b border-ed-border-2 pb-3 text-13 font-bold text-ed-text;
+  }
+  .setting-group__title > i {
+    @apply grid size-7 place-items-center rounded-lg bg-ed-primary-soft text-sm text-ed-primary;
+  }
+  .setting-group__title small {
+    @apply font-normal text-ed-text-3;
+  }
+  details > summary.setting-group__title {
+    @apply mb-0 border-b-0 pb-2 pt-1;
+  }
+  details[open] > summary.setting-group__title {
+    @apply mb-1 border-b pb-3;
+  }
+  .setting-row {
+    @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-ed-border-2 py-3;
+  }
+  .setting-row:last-child {
+    @apply border-b-0 pb-1;
+  }
+  .setting-row__label {
+    @apply flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-13 font-semibold text-ed-text;
+  }
+  .setting-row__label small {
+    @apply block w-full text-2xs font-normal leading-relaxed text-ed-text-3;
+  }
+  .req {
+    @apply font-bold text-ed-danger;
+  }
+  .field-hint {
+    @apply block w-full text-2xs leading-relaxed text-ed-text-3;
+  }
+  .setting-row--ovr > .setting-row__label::before,
+  .ovr-dot {
+    @apply content-[''] inline-block size-1.5 shrink-0 rounded-full bg-ed-warn ring-3 ring-ed-warn/[0.18];
+  }
+  .ovr-dot {
+    @apply ms-1;
+  }
+  .ovr-reset {
+    @apply grid size-6 place-items-center rounded-md text-xs text-ed-warn transition hover:bg-ed-warn-soft;
+  }
+  .adv-vars {
+    @apply mt-2 rounded-xl border border-ed-border-2 bg-ed-panel-2 p-3;
+  }
+  .adv-vars .setting-group__title {
+    @apply border-0 pb-1;
+  }
+
+  /* حقول الإدخال */
+  .t-input,
+  .t-select,
+  .t-textarea {
+    @apply h-9 w-full min-w-0 rounded-lg border border-ed-border bg-ed-panel-2 px-3 text-13 text-ed-text outline-hidden transition duration-150 placeholder:text-ed-text-3;
+  }
+  .t-input:hover,
+  .t-select:hover,
+  .t-textarea:hover {
+    @apply border-ed-border-strong;
+  }
+  .t-input:focus,
+  .t-select:focus,
+  .t-textarea:focus {
+    @apply border-ed-primary/70 bg-ed-panel ring-4 ring-ed-primary/10;
+  }
+  .t-input[readonly] {
+    @apply cursor-default bg-ed-panel-3 text-ed-text-2;
+  }
+  .t-input--narrow {
+    @apply w-28 flex-none;
+  }
+  .t-textarea {
+    @apply h-auto min-h-22 resize-y py-2 leading-relaxed;
+  }
+  select.t-input,
+  .t-select {
+    @apply appearance-none pe-3 ps-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238592a6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    @apply bg-position-[left_0.7rem_center] bg-no-repeat;
+  }
+  input[type='number'].t-input {
+    @apply font-mono;
+  }
+
+  /* مفتاح التبديل */
+  .ed-switch {
+    @apply relative inline-flex h-6 w-[2.6rem] shrink-0 cursor-pointer;
+  }
+  .ed-switch input {
+    @apply absolute inset-0 z-1 m-0 cursor-pointer opacity-0;
+  }
+  .ed-switch span {
+    @apply absolute inset-0 rounded-full bg-ed-border-strong transition-colors duration-200;
+  }
+  .ed-switch span::after {
+    @apply content-[''] absolute inset-s-0.75 top-0.75 size-4.5 rounded-full bg-white shadow-ed-sm transition-transform duration-200 ease-spring;
+  }
+  .ed-switch input:checked + span {
+    @apply bg-ed-primary;
+  }
+  .ed-switch input:checked + span::after {
+    @apply -translate-x-[1.05rem] ltr:translate-x-[1.05rem];
+  }
+  .ed-switch input:focus-visible + span {
+    @apply ring-4 ring-ed-primary/25;
+  }
+  .ed-switch:hover span {
+    @apply brightness-95 dark:brightness-125;
+  }
+
+  /* اللون */
+  .color-wrap {
+    @apply flex items-center gap-2;
+  }
+  .color-hex {
+    @apply h-9 w-28 rounded-lg border border-ed-border bg-ed-panel-2 px-2.5 font-mono text-2xs uppercase text-ed-text outline-hidden transition focus:border-ed-primary/70 focus:ring-4 focus:ring-ed-primary/10 direction-ltr;
+  }
+  .color-pick {
+    @apply size-9 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-ed-border bg-ed-panel p-0.75 transition hover:scale-105;
+  }
+  .color-pick::-webkit-color-swatch-wrapper {
+    @apply p-0;
+  }
+  .color-pick::-webkit-color-swatch {
+    @apply rounded-md border-0;
+  }
+  .color-pick::-moz-color-swatch {
+    @apply rounded-md border-0;
+  }
+  .color-presets {
+    @apply grid grid-cols-2 gap-2 pb-2;
+  }
+  .color-preset {
+    @apply flex items-center gap-2.5 rounded-xl border border-ed-border bg-ed-panel-2 p-2 text-start text-2xs font-semibold text-ed-text-2 transition hover:border-ed-border-strong hover:bg-ed-panel hover:shadow-ed-xs active:scale-[.98];
+  }
+  .color-preset__dot {
+    @apply size-6 shrink-0 rounded-full shadow-[0_0_0_1px_rgb(0_0_0/0.12),inset_0_-4px_8px_rgb(0_0_0/0.15)];
+  }
+  .brand-swatches {
+    @apply mt-2 flex flex-wrap gap-2;
+  }
+  .brand-swatch {
+    @apply size-7 rounded-full ring-1 ring-black/10 transition hover:scale-110;
+  }
+  .brand-swatch.is-active {
+    @apply scale-110 ring-3 ring-ed-primary ring-offset-2 ring-offset-ed-panel;
+  }
+  .brand-color-full {
+    @apply flex w-full flex-col gap-2;
+  }
+
+  /* الهوية (design.js) */
+  .branding .t-input,
+  .branding .t-textarea {
+    @apply w-full;
+  }
+  .branding-actions {
+    @apply mt-3 flex flex-wrap gap-2;
+  }
+  .branding-actions .btn {
+    @apply min-w-32 flex-1;
+  }
+  .field-social {
+    @apply flex-col items-stretch;
+  }
+  .field-number {
+    @apply text-left direction-ltr;
+  }
+  .field-color-row .color-wrap {
+    @apply shrink-0;
+  }
+  .zone-row.is-locked {
+    @apply opacity-90;
+  }
+
+  /* معاينة الخط */
+  .font-preview {
+    @apply mt-1 rounded-xl border border-ed-border-2 bg-ed-panel-2 px-3.5 py-3;
+  }
+  .fp-sample {
+    @apply text-lg leading-normal text-ed-text;
+  }
+  .fp-sub {
+    @apply mt-1 font-mono text-3xs text-ed-text-3;
+  }
+
+  /* الصور */
+  .field-image-row > .field-hint {
+    @apply -mt-1;
+  }
+  .img-card {
+    @apply flex w-full gap-3 rounded-xl border border-ed-border bg-ed-panel-2 p-2.5;
+  }
+  .img-card__prev {
+    @apply grid size-20 shrink-0 place-items-center overflow-hidden rounded-lg border border-ed-border bg-ed-panel;
+    @apply bg-[conic-gradient(var(--color-ed-panel-3)_25%,transparent_0_50%,var(--color-ed-panel-3)_0_75%,transparent_0)] bg-size-[14px_14px];
+  }
+  .img-card__prev img {
+    @apply size-full object-contain;
+  }
+  .img-card__empty {
+    @apply flex flex-col items-center gap-1 text-3xs text-ed-text-3;
+  }
+  .img-card__empty i {
+    @apply text-xl;
+  }
+  .img-card__side {
+    @apply flex min-w-0 flex-1 flex-col justify-center gap-2;
+  }
+  .img-card__info {
+    @apply truncate text-right font-mono text-3xs text-ed-text-2 direction-ltr;
+  }
+  .img-card__btns {
+    @apply flex flex-wrap gap-1.5;
+  }
+
+  /* أزرار عامة */
+  .btn {
+    @apply inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-ed-border bg-ed-panel px-3.5 text-13 font-semibold text-ed-text shadow-ed-xs transition duration-150;
+  }
+  .btn:hover:not(:disabled) {
+    @apply border-ed-border-strong bg-ed-panel-2;
+  }
+  .btn:active:not(:disabled) {
+    @apply scale-[.98];
+  }
+  .btn:disabled {
+    @apply opacity-50;
+  }
+  .btn > i {
+    @apply text-sm;
+  }
+  .btn--sm {
+    @apply h-8 rounded-lg px-2.5 text-2xs;
+  }
+  .btn--primary {
+    @apply border-ed-primary bg-ed-primary text-ed-on-primary shadow-ed-glow;
+  }
+  .btn--primary:hover:not(:disabled) {
+    @apply border-ed-primary-hover bg-ed-primary-hover;
+  }
+  .btn--danger {
+    @apply border-ed-danger bg-ed-danger text-ed-panel shadow-none;
+  }
+  .btn--danger:hover:not(:disabled) {
+    @apply bg-ed-danger/90;
+  }
+  .btn--danger-ghost {
+    @apply border-transparent bg-transparent text-ed-danger shadow-none;
+  }
+  .btn--danger-ghost:hover:not(:disabled) {
+    @apply border-ed-danger/30 bg-ed-danger-soft;
+  }
+
+  /* متعدد اللغات */
+  .ml-wrap {
+    @apply flex flex-col gap-1.5;
+  }
+  .ml-row {
+    @apply flex items-start gap-2;
+  }
+  .ml-tag {
+    @apply mt-1.5 inline-flex h-6 min-w-8 shrink-0 items-center justify-center rounded-md bg-ed-panel-3 px-1.5 font-mono text-3xs font-bold uppercase text-ed-text-2;
+  }
+  .ml-badge {
+    @apply bg-ed-info/10 text-ed-info;
+  }
+
+  /* أيقونة */
+  .icon-wrap {
+    @apply flex w-full items-center gap-2;
+  }
+  .icon-preview {
+    @apply grid size-9 shrink-0 place-items-center rounded-lg border border-ed-border bg-ed-panel-2 text-lg text-ed-primary leading-none;
+  }
+  #ce-body .field-icon-row {
+    @apply flex-wrap;
+  }
+
+  /* الشبكات الاجتماعية */
+  .social-grid {
+    @apply grid w-full grid-cols-1 gap-2;
+  }
+  .social-row {
+    @apply flex flex-col gap-1;
+  }
+  .social-row small {
+    @apply text-3xs font-semibold text-ed-text-3;
+  }
+  .link-field {
+    @apply flex w-full flex-col gap-2;
+  }
+
+  /* ── ترتيب بالسحب (js/sortable.js) — مشترك بين المكررات والقوائم ── */
+  .sort-handle {
+    @apply grid h-8 w-6 shrink-0 cursor-grab place-items-center rounded-md text-sm text-ed-text-3 transition-colors hover:bg-ed-panel-3 hover:text-ed-text-2 active:cursor-grabbing;
+    @apply touch-none; /* اللمس: السحب بدل تمرير الصفحة */
+  }
+  .sort-handle[aria-pressed='true'] {
+    @apply bg-ed-primary text-ed-on-primary;
+  }
+  .sortable > * {
+    @apply relative;
+  }
+  .is-sort-shifting {
+    @apply transition-transform duration-200 ease-emphasized;
+  }
+  .sortable > .is-sort-active,
+  .sortable > .is-sort-active:hover,
+  .sortable > .is-sort-active > .menu-item-row {
+    @apply z-20 scale-[1.015] rounded-xl;
+    box-shadow: 0 18px 36px -14px rgb(15 23 42 / 0.35), 0 0 0 2px --alpha(var(--color-ed-primary) / 55%);
+  }
+  .sortable > .is-sort-active.is-sort-kbd {
+    @apply transition-transform duration-[180ms] ease-emphasized;
+  }
+  .is-sorting {
+    @apply select-none;
+  }
+  .is-sorting-doc,
+  .is-sorting-doc * {
+    @apply cursor-grabbing!;
+  }
+  .is-sorting-doc iframe {
+    @apply pointer-events-none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .is-sort-shifting,
+    .is-sort-active.is-sort-kbd {
+      @apply transition-none;
+    }
+  }
+
+  /* ── المكررات (repeater) ── */
+  .repeater {
+    @apply flex w-full flex-col overflow-hidden rounded-xl border border-ed-border bg-ed-panel-2;
+  }
+  .repeater__head {
+    @apply mb-0 justify-between gap-2 border-b border-ed-border-2 px-3 py-2;
+  }
+  .repeater__label {
+    @apply flex min-w-0 items-center gap-1.5;
+  }
+  .repeater__label > i {
+    @apply text-sm text-ed-primary;
+  }
+  .rep-count {
+    @apply rounded-full bg-ed-panel-3 px-1.5 font-mono text-3xs font-semibold tabular-nums text-ed-text-3;
+  }
+  .repeater__add {
+    @apply inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-ed-primary-soft px-2.5 text-2xs font-semibold text-ed-primary transition hover:bg-ed-primary hover:text-ed-on-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-ed-primary-soft disabled:hover:text-ed-primary;
+  }
+  .repeater__add > i {
+    @apply text-xs;
+  }
+  .repeater__list {
+    @apply flex flex-col gap-1.5 p-2;
+  }
+  .repeater__item {
+    @apply rounded-xl border border-ed-border bg-ed-panel transition-[border-color,box-shadow] duration-150;
+  }
+  .repeater__item:hover {
+    @apply border-ed-border-strong shadow-ed-sm;
+  }
+  .repeater__item.is-open {
+    @apply border-ed-border-strong shadow-ed-sm;
+  }
+  .repeater__item-head {
+    @apply flex min-h-12 cursor-pointer select-none items-center gap-2 rounded-xl p-1.5 pe-1;
+  }
+  .repeater__item.is-open .repeater__item-head {
+    @apply rounded-b-none border-b border-ed-border-2;
+  }
+  .rep-thumb {
+    @apply size-9 shrink-0 rounded-lg bg-ed-panel-3 bg-cover bg-center ring-1 ring-ed-border;
+  }
+  .rep-index {
+    @apply grid size-9 shrink-0 place-items-center rounded-lg bg-linear-to-br/srgb from-ed-primary-soft to-ed-panel-3 font-mono text-xs font-bold text-ed-primary;
+  }
+  .repeater__item-text {
+    @apply flex min-w-0 flex-1 flex-col;
+  }
+  .repeater__item-title {
+    @apply truncate text-13 font-semibold text-ed-text;
+  }
+  .repeater__item-sub {
+    @apply truncate text-3xs text-ed-text-3;
+  }
+  .rep-actions {
+    @apply flex shrink-0 items-center gap-0.5 transition-opacity duration-150;
+  }
+  .rep-act.mi-act {
+    @apply size-7;
+  }
+  .rep-chev {
+    @apply grid size-7 shrink-0 place-items-center rounded-md text-base text-ed-text-3 transition hover:bg-ed-panel-3 hover:text-ed-text;
+  }
+  .rep-chev > i {
+    @apply transition-transform duration-200 motion-reduce:transition-none;
+  }
+  .rep-chev[aria-expanded='true'] > i {
+    @apply rotate-180;
+  }
+  .rep-chev[aria-expanded='true'] {
+    @apply text-ed-primary;
+  }
+  .repeater__item-body {
+    @apply px-3 pb-2 pt-1 animate-ed-reveal motion-reduce:animate-none;
+  }
+  .repeater__empty {
+    @apply flex flex-col items-center gap-2 rounded-xl border-[1.5px] border-dashed border-ed-border-strong px-4 py-5 text-center text-2xs text-ed-text-3;
+  }
+  .repeater__empty > i {
+    @apply text-xl text-ed-primary/70;
+  }
+  /* بالفأرة: إجراءات العنصر تظهر عند المرور/التركيز فقط ← العنوان يأخذ العرض. باللمس تبقى ظاهرة. */
+  @media (hover: hover) and (pointer: fine) {
+    /* لا تحجز مساحة وهي مخفية ⇐ العنوان/الحقول تأخذ العرض كاملًا. النص RTL محاذى يمينًا فلا يتحرك عند ظهورها.
+       focus-within يُظهرها للوحة المفاتيح قبل الوصول إليها بـ Tab. */
+    .rep-actions,
+    .mi-actions {
+      @apply hidden;
+    }
+    .repeater__item-head:hover .rep-actions,
+    .repeater__item-head:focus-within .rep-actions,
+    .menu-item-row:hover .mi-actions,
+    .menu-item-row:focus-within .mi-actions {
+      @apply flex animate-ed-fade;
+    }
+  }
+
+  /* ── قوائم المتجر ── */
+  .menu-editor {
+    @apply @container flex flex-col gap-1.5; /* عرض الشريط متغير (300–720px) ⇐ container query لا media query */
+  }
+  .menu-editor__title {
+    @apply mb-2 flex flex-wrap items-center gap-2 text-13 font-bold text-ed-text;
+  }
+  .menu-editor__title > i {
+    @apply grid size-7 place-items-center rounded-lg bg-ed-primary-soft text-sm text-ed-primary;
+  }
+  .menu-src {
+    @apply bg-ed-panel-3 text-ed-text-3;
+  }
+  .menu-src.is-local {
+    @apply bg-ed-warn-soft text-ed-warn;
+  }
+  .menu-lang {
+    @apply bg-ed-info/8 font-mono uppercase text-ed-info; /* 8% ⇒ تباين 4.6:1 */
+  }
+  .menu-tree-wrap {
+    @apply flex flex-col gap-1.5;
+  }
+  .menu-tree,
+  .menu-children {
+    @apply flex flex-col gap-1.5;
+  }
+  .menu-children {
+    /* خط إرشادي عمودي يربط العناصر الفرعية بالأب */
+    @apply relative ms-5.5 mt-1.5 border-s-2 border-ed-border ps-3;
+  }
+  .menu-children[hidden] {
+    @apply hidden;
+  }
+  .menu-item-row {
+    @apply relative flex items-center gap-2 rounded-xl border border-ed-border bg-ed-panel p-1.5 pe-1 transition-[border-color,box-shadow] duration-150;
+  }
+  .menu-item-row:hover {
+    @apply border-ed-border-strong shadow-ed-sm;
+  }
+  .menu-item-row:focus-within {
+    @apply border-ed-primary/50 ring-4 ring-ed-primary/10;
+  }
+  .menu-item-row.is-child {
+    @apply bg-ed-panel-2;
+  }
+  .menu-item-row.is-child::before {
+    /* وصلة أفقية من الخط الإرشادي إلى العنصر */
+    @apply content-[''] absolute -inset-s-3.5 top-1/2 h-0.5 w-3 rounded-full bg-ed-border;
+  }
+  .mi-icon {
+    @apply grid size-9 shrink-0 place-items-center rounded-lg bg-linear-to-br/srgb from-ed-primary-soft to-ed-panel-3 text-sm text-ed-primary;
+  }
+  .menu-item-row.is-child .mi-icon {
+    @apply size-7 bg-none bg-ed-panel-3 text-xs text-ed-text-3;
+  }
+  .mi-fields {
+    @apply flex min-w-0 flex-1 flex-col gap-px;
+  }
+  /* حقول «مدمجة»: تبدو نصًا عاديًا وتظهر كحقل عند المرور/التركيز — تحرير مباشر بلا نوافذ */
+  .menu-item-row .t-input {
+    @apply h-auto min-w-0 rounded-md border-transparent bg-transparent px-1.5 shadow-none;
+  }
+  .menu-item-row .t-input:hover {
+    @apply border-ed-border bg-ed-panel-2;
+  }
+  .menu-item-row .t-input:focus {
+    @apply border-ed-primary/60 bg-ed-panel ring-0;
+  }
+  .mi-title {
+    @apply py-0.5 text-13 font-semibold text-ed-text;
+  }
+  .mi-url-wrap {
+    @apply relative flex min-w-0 items-center;
+  }
+  .mi-url-wrap > i {
+    @apply pointer-events-none absolute inset-s-1.5 text-3xs text-ed-text-3;
+  }
+  .menu-item-row .mi-url {
+    /* الحقل dir=ltr داخل واجهة RTL: الأيقونة يمينًا ⇐ حشوة يمين فعلية (padding-inline-start هنا = يسار) */
+    @apply min-h-6 w-full py-0.5 pr-5 text-right font-mono text-3xs text-ed-text-3; /* min-h-6: هدف ≥24px (WCAG 2.5.8) */
+  }
+  .menu-item-row .mi-url:focus {
+    @apply text-ed-text;
+  }
+  .mi-actions {
+    @apply flex shrink-0 items-center gap-0.5 transition-opacity duration-150;
+  }
+  .mi-act {
+    @apply grid size-7 shrink-0 place-items-center rounded-md text-sm text-ed-text-3 transition;
+  }
+  .mi-act:hover:not([disabled]) {
+    @apply bg-ed-primary-soft text-ed-primary;
+  }
+  .mi-act[disabled] {
+    @apply cursor-not-allowed opacity-30;
+  }
+  .mi-act--danger:hover:not([disabled]) {
+    @apply bg-ed-danger-soft text-ed-danger;
+  }
+  .mi-toggle {
+    @apply inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full bg-ed-panel-3 pe-1 ps-2 text-3xs font-semibold tabular-nums text-ed-text-2 transition hover:bg-ed-primary-soft hover:text-ed-primary;
+  }
+  .mi-toggle > i {
+    @apply text-sm transition-transform duration-200 motion-reduce:transition-none;
+  }
+  .mi-toggle[aria-expanded='true'] > i {
+    @apply rotate-180;
+  }
+  .menu-empty {
+    @apply flex items-center justify-center gap-2 rounded-xl border-[1.5px] border-dashed border-ed-border-strong px-4 py-4 text-2xs text-ed-text-3;
+  }
+  .btn-add-menu {
+    @apply mt-1 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-dashed border-ed-border-strong text-2xs font-semibold text-ed-primary transition hover:border-ed-primary hover:bg-ed-primary-soft;
+  }
+  @container (max-width: 16.5rem) {
+    .menu-children {
+      @apply ms-3 ps-2;
+    }
+    .menu-item-row .mi-icon {
+      @apply hidden;
+    }
+  }
+
+  /* إظهار الأجهزة/الحالات */
+  .adv-vis {
+    @apply w-full rounded-xl border border-ed-border-2 bg-ed-panel-2;
+  }
+  .adv-vis > summary {
+    @apply flex items-center gap-2 px-3 py-2.5 text-2xs font-semibold text-ed-text-2;
+  }
+  .adv-vis__body {
+    @apply border-t border-ed-border-2 px-3 py-2.5;
+  }
+  .vis-chips {
+    @apply flex flex-wrap gap-1.5;
+  }
+  .vis-chip {
+    @apply inline-flex h-7 items-center gap-1.5 rounded-full border border-ed-primary/30 bg-ed-primary-soft px-2.5 text-2xs font-semibold text-ed-primary transition;
+  }
+  .vis-state {
+    @apply rounded-full bg-ed-panel/70 px-1.5 text-3xs font-medium;
+  }
+  .vis-chip.is-off .vis-state {
+    @apply no-underline;
+  }
+  .vis-chip.is-off {
+    @apply border-ed-border bg-ed-panel text-ed-text-3 line-through;
+  }
+
+  /* اختيار من الكتالوج */
+  .catalog-field > .setting-row__label {
+    @apply flex-1;
+  }
+  .catalog-selection {
+    @apply flex w-full flex-col gap-1.5;
+  }
+  .catalog-selected {
+    @apply flex items-center gap-2 rounded-lg border border-ed-border bg-ed-panel-2 py-1.5 pe-1.5 ps-3 text-2xs font-medium text-ed-text;
+  }
+  .catalog-selected > span {
+    @apply min-w-0 flex-1 truncate;
+  }
+  .catalog-selected button {
+    @apply grid size-7 place-items-center rounded-md text-ed-text-3 transition hover:bg-ed-danger-soft hover:text-ed-danger;
+  }
+  .catalog-selected.is-unavailable {
+    @apply border-dashed text-ed-text-3;
+  }
+  .catalog-empty {
+    @apply w-full rounded-lg border border-dashed border-ed-border-strong p-3 text-center text-2xs text-ed-text-3;
+  }
+  .array-bar {
+    @apply mt-2 flex flex-wrap gap-2;
+  }
+  .catalog-pick {
+    @apply max-w-full truncate;
+  }
+
+  /* ═════════════════════════════ Code panel ═════════════════════════════ */
+  .code-links {
+    @apply flex flex-wrap gap-1.5;
+  }
+  .code-links > span,
+  .code-links > a {
+    @apply inline-flex h-7 items-center gap-1.5 rounded-full border border-ed-border bg-ed-panel-2 px-2.5 text-2xs font-semibold text-ed-text-2;
+  }
+  .code-links > a {
+    @apply border-ed-primary/30 bg-ed-primary-soft text-ed-primary transition hover:shadow-ed-sm;
+  }
+  .code-warn {
+    @apply flex gap-2.5 rounded-xl border border-ed-warn/30 bg-ed-warn-soft p-3 text-2xs leading-relaxed text-ed-text;
+  }
+  .code-warn > i {
+    @apply mt-0.5 text-sm text-ed-warn;
+  }
+  .code-label {
+    @apply mt-1 flex items-center justify-between gap-2 text-13 font-bold text-ed-text;
+  }
+  .code-hint {
+    @apply font-mono text-3xs font-normal text-ed-text-3 direction-ltr;
+  }
+  .code-area {
+    @apply min-h-52 w-full resize-y rounded-xl border border-ed-border bg-ed-panel-2 p-3.5 font-mono text-xs leading-relaxed text-ed-text outline-hidden transition placeholder:text-ed-text-3/80;
+    @apply text-left direction-ltr tab-2;
+  }
+  .code-area:focus {
+    @apply border-ed-primary/70 ring-4 ring-ed-primary/10;
+  }
+  #btn-apply-code {
+    @apply h-10 w-full rounded-xl;
+  }
+
+  /* ═════════════════════════════ States / publish ═════════════════════════════ */
+  .hot-box {
+    @apply relative overflow-hidden;
+  }
+  .hot-box::before {
+    @apply content-[''] pointer-events-none absolute -inset-e-10 -top-10 size-32 rounded-full bg-ed-success/10 blur-2xl;
+  }
+  .hot-box__desc {
+    @apply text-2xs leading-relaxed text-ed-text-2;
+  }
+  .hot-box__desc b {
+    @apply rounded-sm bg-ed-panel-3 px-1 font-mono text-[0.95em] font-semibold text-ed-text direction-ltr bidi-isolate;
+  }
+  .hot-box__row {
+    @apply mt-3 grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2;
+  }
+  .hot-box__row > span {
+    @apply flex flex-col gap-0.5 rounded-xl border border-ed-border-2 bg-ed-panel-2 p-2.5 text-3xs font-medium text-ed-text-3;
+  }
+  .hot-box__row b {
+    @apply truncate text-13 font-bold text-ed-text;
+  }
+  .hot-files {
+    @apply mt-2 flex max-h-32 flex-col gap-1 overflow-y-auto;
+  }
+  .hot-files li {
+    @apply flex items-center gap-1.5 truncate rounded-md bg-ed-panel-2 px-2 py-1 font-mono text-3xs text-ed-text-2 direction-ltr;
+  }
+  .hot-files li i {
+    @apply text-ed-success;
+  }
+  .state-cards {
+    @apply grid grid-cols-3 gap-2;
+  }
+  .state-card {
+    @apply relative flex flex-col items-center gap-1.5 rounded-2xl border border-ed-border bg-ed-panel p-3 text-center transition;
+  }
+  .state-card > i {
+    @apply mb-0.5 grid size-9 place-items-center rounded-full bg-ed-panel-3 text-base text-ed-text-2;
+  }
+  .state-card strong {
+    @apply text-13 font-bold text-ed-text;
+  }
+  .state-card span {
+    @apply text-3xs leading-snug text-ed-text-3;
+  }
+  .state-card.is-active {
+    @apply border-ed-primary/40 bg-ed-primary-soft;
+  }
+  .state-card.is-active > i {
+    @apply bg-ed-primary text-ed-on-primary shadow-ed-glow;
+  }
+  .stats-box:empty {
+    @apply hidden;
+  }
+  .stat-line {
+    @apply flex items-baseline justify-between gap-3 border-b border-dashed border-ed-border py-2 text-2xs text-ed-text-2;
+  }
+  .stat-line:last-child {
+    @apply border-b-0;
+  }
+  .stat-line b {
+    @apply min-w-0 break-words text-end font-semibold text-ed-text;
+  }
+  .sim-box .btn,
+  .sim-box .setting-row {
+    @apply mt-2;
+  }
+  .sync-progress {
+    @apply my-2 h-1.5 overflow-hidden rounded-full bg-ed-panel-3;
+  }
+  .sync-progress i {
+    @apply block h-full rounded-full bg-linear-to-l/srgb from-ed-accent to-ed-primary transition-[width] duration-500;
+  }
+  .states-actions {
+    /* أعمدة حسب عرض اللوحة لا عرض الشاشة (الشريط قابل للتحجيم 300–720px) */
+    @apply grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-2;
+  }
+  .states-actions .tb-btn {
+    @apply h-10 w-full rounded-xl;
+  }
+  .states-actions .tb-btn--ghost {
+    @apply border border-ed-border bg-ed-panel text-ed-text hover:bg-ed-panel-2;
+  }
+  .about-box {
+    @apply rounded-2xl border border-dashed border-ed-border-strong bg-ed-panel-2/60 p-4;
+  }
+  .about-box p {
+    @apply text-2xs leading-relaxed text-ed-text-2;
+  }
+  .about-box__pages {
+    @apply mt-2 text-3xs text-ed-text-3;
+  }
+
+  /* تفضيلات المحرر */
+  .preview-scrollbar-setting {
+    @apply flex items-start justify-between gap-4 rounded-xl border border-ed-border-2 bg-ed-panel-2 p-3;
+  }
+  .preview-scrollbar-setting label[for] {
+    @apply block text-13 font-semibold text-ed-text;
+  }
+  .preview-scrollbar-setting p {
+    @apply mt-1 text-2xs leading-relaxed text-ed-text-3;
+  }
+  .preview-scrollbar-setting .ed-switch {
+    @apply mt-0.5;
+  }
+  .editor-preference-card {
+    @apply flex flex-col gap-2.5;
+  }
+  .editor-preference-card h3 {
+    @apply mb-0.5;
+  }
+  .mode-radios {
+    @apply flex w-full flex-col gap-1.5;
+  }
+  .mode-radios label {
+    @apply flex items-start gap-2.5 rounded-xl border border-ed-border bg-ed-panel-2 p-3 text-2xs font-medium leading-relaxed text-ed-text transition hover:border-ed-border-strong;
+  }
+  .mode-radios label:has(input:checked) {
+    @apply border-ed-primary/50 bg-ed-primary-soft ring-1 ring-ed-primary/30;
+  }
+  .mode-radios input {
+    @apply mt-0.5 size-4 shrink-0;
+  }
+  .preview-bezel-setting {
+    @apply mt-1;
+  }
+
+  /* ═════════════════════════════ Toast ═════════════════════════════ */
+  .toast {
+    @apply pointer-events-none fixed bottom-6 left-1/2 z-80 flex max-w-[min(92vw,30rem)] -translate-x-1/2 translate-y-4 items-center gap-2.5 rounded-xl bg-ed-inverse py-2.5 pe-4 ps-3 text-13 font-medium text-ed-on-inverse opacity-0 shadow-ed-xl transition duration-300 ease-spring;
+  }
+  .toast::before {
+    @apply content-[''] size-2 shrink-0 rounded-full bg-ed-accent;
+  }
+  .toast.is-visible {
+    @apply pointer-events-auto translate-y-0 opacity-100;
+  }
+  .toast.has-action.is-visible {
+    @apply pointer-events-auto pe-1.5;
+  }
+  .toast__action {
+    @apply ms-2 inline-flex h-7 shrink-0 items-center rounded-lg bg-ed-on-inverse/10 px-2.5 text-2xs font-bold text-ed-accent transition hover:bg-ed-on-inverse/20 focus-visible:outline-2 focus-visible:outline-ed-accent;
+  }
+  .toast.toast--success::before {
+    @apply bg-ed-success ring-4 ring-ed-success/25;
+  }
+  .toast.toast--error {
+    @apply bg-ed-danger text-white;
+  }
+  .toast.toast--error::before {
+    @apply bg-white;
+  }
+  .toast.toast--warn::before {
+    @apply bg-ed-warn ring-4 ring-ed-warn/25;
+  }
+
+  /* ═════════════════════════════ Dialogs (compat-overlay) ═════════════════════════════ */
+  /* حوار التأكيد: <dialog> أصلي (طبقة علوية) — دخول/خروج بـ @starting-style + transition-behavior:allow-discrete */
+  .ed-confirm {
+    @apply m-auto w-104 max-w-[calc(100vw-2rem)] scale-95 rounded-2xl border border-ed-border bg-ed-panel p-0 text-ed-text opacity-0 shadow-ed-xl transition-[opacity,scale,display,overlay] transition-discrete duration-150 ease-out;
+  }
+  .ed-confirm[open] {
+    @apply scale-100 opacity-100 starting:scale-95 starting:opacity-0;
+  }
+  .ed-confirm::backdrop {
+    @apply bg-slate-950/0 transition-[background-color,display,overlay] transition-discrete duration-150;
+  }
+  .ed-confirm[open]::backdrop {
+    @apply bg-slate-950/45 backdrop-blur-xs starting:bg-slate-950/0;
+  }
+  .ed-confirm__form {
+    @apply flex flex-col gap-3 p-5;
+  }
+  .ed-confirm__title {
+    @apply flex items-center gap-2.5 text-sm font-bold;
+  }
+  .ed-confirm__icon {
+    @apply grid size-8 shrink-0 place-items-center rounded-full bg-ed-primary-soft text-base leading-none text-ed-primary;
+  }
+  .ed-confirm.is-danger .ed-confirm__icon {
+    @apply bg-ed-danger-soft text-ed-danger;
+  }
+  .ed-confirm__msg {
+    @apply text-13 leading-relaxed text-ed-text-2;
+  }
+  .ed-confirm__actions {
+    @apply mt-1 flex justify-end gap-2;
+  }
+  .compat-overlay {
+    @apply fixed inset-0 z-60 flex items-center justify-center bg-slate-950/45 p-3 backdrop-blur-xs animate-ed-fade sm:p-6;
+  }
+  .compat-panel {
+    @apply relative flex max-h-[min(88dvh,52rem)] w-full max-w-160 flex-col overflow-y-auto overscroll-contain rounded-2xl border border-ed-border bg-ed-panel shadow-ed-xl animate-ed-pop motion-reduce:animate-none;
+  }
+  .compat-head {
+    @apply sticky top-0 z-2 flex shrink-0 items-center justify-between gap-3 border-b border-ed-border bg-ed-panel/95 px-5 py-3.5 backdrop-blur-xl;
+  }
+  .compat-head h2 {
+    @apply flex min-w-0 items-center gap-2.5 text-[0.95rem] font-bold text-ed-text;
+  }
+  .compat-head h2 > i {
+    @apply grid size-8 shrink-0 place-items-center rounded-lg bg-ed-primary-soft text-base text-ed-primary;
+  }
+  .compat-head h2 small {
+    @apply truncate;
+  }
+  .compat-head .tb-btn {
+    @apply size-8 rounded-lg border border-ed-border bg-ed-panel-2 p-0 text-ed-text-3 hover:text-ed-text;
+  }
+  .compat-sub,
+  .gs-sub {
+    @apply px-5 pt-4 text-2xs leading-relaxed text-ed-text-2;
+  }
+  .compat-list {
+    @apply flex flex-col gap-2 px-5 py-4;
+  }
+  .compat-row {
+    @apply flex items-start gap-3 rounded-xl border border-ed-border bg-ed-panel-2 p-3 text-13 text-ed-text;
+  }
+  .compat-row > i {
+    @apply mt-0.5 text-base;
+  }
+  .compat-row.is-ok > i {
+    @apply text-ed-success;
+  }
+  .compat-row.is-warn {
+    @apply border-ed-warn/35 bg-ed-warn-soft;
+  }
+  .compat-row.is-warn > i {
+    @apply text-ed-warn;
+  }
+  .compat-row.is-busy {
+    @apply items-center text-ed-text-2;
+  }
+  .compat-row.is-busy > i {
+    @apply mt-0 animate-spin text-ed-primary;
+  }
+  .compat-row__body {
+    @apply min-w-0 flex-1;
+  }
+  .compat-row b {
+    @apply font-semibold;
+  }
+  .compat-issues {
+    @apply mt-1.5 list-disc space-y-0.5 ps-4 text-2xs leading-relaxed text-ed-text-2;
+  }
+  .compat-ok {
+    @apply mt-1 text-2xs text-ed-success;
+  }
+  .compat-docs {
+    @apply mt-1 inline-flex text-2xs font-semibold text-ed-primary underline-offset-2 hover:underline;
+  }
+  .compat-foot {
+    @apply sticky bottom-0 z-2 mt-auto flex shrink-0 flex-wrap items-center gap-2 border-t border-ed-border bg-ed-panel/95 px-5 py-3 text-2xs font-medium text-ed-text-2 backdrop-blur-xl;
+  }
+  .compat-foot:empty {
+    @apply hidden;
+  }
+  .compat-foot.is-ok {
+    @apply text-ed-success;
+  }
+  .compat-foot.is-warn {
+    @apply text-ed-warn;
+  }
+
+  /* اتصال API */
+  .api-panel {
+    @apply max-w-160;
+  }
+  .api-status {
+    @apply mx-5 mt-4 flex items-center gap-2 rounded-xl border border-ed-border bg-ed-panel-2 px-3.5 py-2.5 text-13 font-medium text-ed-text-2;
+  }
+  .api-status::before {
+    @apply content-[''] size-2 shrink-0 rounded-full bg-ed-text-3;
+  }
+  .api-status.is-ok {
+    @apply border-ed-success/30 bg-ed-success-soft text-ed-success;
+  }
+  .api-status.is-ok::before {
+    @apply bg-ed-success;
+  }
+  .api-status.is-warn {
+    @apply border-ed-warn/30 bg-ed-warn-soft text-ed-warn;
+  }
+  .api-status.is-warn::before {
+    @apply bg-ed-warn;
+  }
+  .api-status.is-err {
+    @apply border-ed-danger/30 bg-ed-danger-soft text-ed-danger;
+  }
+  .api-status.is-err::before {
+    @apply bg-ed-danger;
+  }
+  .api-fields {
+    @apply px-5 pt-1;
+  }
+  .api-fields .setting-row {
+    @apply flex-col items-stretch;
+  }
+  .api-note {
+    @apply mb-1 rounded-xl border border-ed-border-2 bg-ed-panel-2 p-3;
+  }
+  .api-note code {
+    @apply text-3xs;
+  }
+  .api-sync {
+    @apply px-5;
+  }
+  .api-sync:empty {
+    @apply hidden;
+  }
+  .api-sync > * + * {
+    @apply mt-1;
+  }
+  .live-test-details {
+    @apply mx-5 my-3 rounded-xl border border-ed-border bg-ed-panel-2;
+  }
+  .live-test-details > summary {
+    @apply flex items-center gap-2 px-3.5 py-2.5 text-13 font-semibold text-ed-text;
+  }
+  .live-test-details > :not(summary) {
+    @apply px-3.5;
+  }
+  .live-test-details > :last-child {
+    @apply pb-3;
+  }
+  #live-test-results {
+    @apply text-2xs leading-relaxed text-ed-text-2;
+  }
+  #live-test-results ul {
+    @apply list-disc space-y-0.5 ps-4;
+  }
+  .api-actions .btn {
+    @apply flex-1 sm:flex-none;
+  }
+
+  /* المعرض والأيقونات */
+  .gallery-panel {
+    @apply max-w-224;
+  }
+  .gal-search {
+    @apply mx-5 mt-4 h-10 w-auto rounded-xl;
+  }
+  .gal-grid {
+    @apply grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3 p-5;
+  }
+  .gal-item {
+    @apply flex flex-col overflow-hidden rounded-xl border border-ed-border bg-ed-panel-2 text-start transition duration-200 hover:-translate-y-0.5 hover:border-ed-primary/50 hover:shadow-ed-md;
+  }
+  .gal-item img {
+    @apply aspect-square w-full bg-ed-panel-3 object-cover;
+  }
+  .gal-name {
+    @apply truncate px-2 py-1.5 text-3xs font-medium text-ed-text-2;
+  }
+  .icon-grid {
+    @apply grid grid-cols-[repeat(auto-fill,minmax(52px,1fr))] gap-1.5 p-5;
+  }
+  .icon-item {
+    @apply grid aspect-square place-items-center rounded-xl border border-ed-border-2 bg-ed-panel-2 text-xl text-ed-text-2 transition hover:scale-105 hover:border-ed-primary/40 hover:bg-ed-primary-soft hover:text-ed-primary;
+  }
+  .gs-body {
+    @apply px-5 pb-4;
+  }
+
+  /* منتقي المنتجات — نافذة أو صفحة فرعية داخل الشريط */
+  .pp-panel {
+    @apply max-w-192;
+  }
+  .pp-bar {
+    @apply flex items-center gap-2 px-5 py-3;
+  }
+  .pp-bar .library__search-wrap {
+    @apply order-none flex-1;
+  }
+  .pp-count {
+    @apply h-7 shrink-0 rounded-lg bg-ed-primary-soft px-2.5 text-2xs text-ed-primary;
+  }
+  .picker-error {
+    @apply mx-5 rounded-lg bg-ed-danger-soft px-3 py-2 text-2xs text-ed-danger;
+  }
+  .pp-grid {
+    @apply grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] content-start gap-2.5 px-5 pb-4;
+  }
+  .pp-card {
+    @apply relative flex flex-col overflow-hidden rounded-xl border border-ed-border bg-ed-panel text-start transition duration-150 hover:border-ed-border-strong hover:shadow-ed-md;
+  }
+  .pp-card img {
+    @apply aspect-square w-full bg-ed-panel-3 object-cover;
+  }
+  .pp-card strong {
+    @apply line-clamp-2 px-2 pt-2 text-2xs font-semibold leading-snug text-ed-text;
+  }
+  .pp-meta {
+    @apply px-2 pb-2 pt-0.5 font-mono text-3xs text-ed-text-3;
+  }
+  .pp-card.is-picked {
+    @apply border-ed-primary ring-2 ring-ed-primary/40;
+  }
+  .pp-card[aria-pressed='true']::before {
+    @apply content-['✓'] absolute inset-s-2 top-2 z-1 grid size-6 place-items-center rounded-full bg-ed-primary text-xs font-bold text-ed-on-primary shadow-ed-md;
+  }
+  .pp-foot {
+    @apply sticky bottom-0 mt-auto flex items-center gap-2 border-t border-ed-border bg-ed-panel/95 px-5 py-3 backdrop-blur-xl;
+  }
+  #product-picker-overlay.sidebar-page {
+    @apply static z-auto block bg-transparent p-0 backdrop-blur-none animate-none;
+  }
+  .editor-panels > #product-picker-overlay.sidebar-page {
+    @apply absolute inset-0 z-10 flex bg-ed-panel animate-ed-slide;
+  }
+  #product-picker-overlay.sidebar-page .pp-panel {
+    @apply h-full max-h-none max-w-none rounded-none border-0 shadow-none animate-none;
+  }
+  #product-picker-overlay.sidebar-page .compat-head,
+  #product-picker-overlay.sidebar-page .pp-bar,
+  #product-picker-overlay.sidebar-page .pp-foot {
+    @apply px-4;
+  }
+  #product-picker-overlay.sidebar-page .pp-grid {
+    @apply px-4;
+  }
+  #product-picker-overlay.sidebar-page .compat-head h2 {
+    @apply text-sm;
+  }
+
+  /* ═════════════════════════════ Container queries (عرض الشريط) ═════════════════════════════ */
+  @container sidebar (max-width: 380px) {
+    .state-cards {
+      @apply grid-cols-[1fr];
+    }
+    .state-card {
+      @apply flex-row text-start;
+    }
+    .state-card > i {
+      @apply mb-0;
+    }
+    .state-card span {
+      @apply ms-auto max-w-[55%] text-end;
+    }
+    .color-presets {
+      @apply grid-cols-[1fr];
+    }
+  }
+  @container sidebar (min-width: 520px) {
+    .social-grid {
+      @apply grid-cols-[1fr_1fr];
+    }
+    .color-presets {
+      @apply grid-cols-3;
+    }
+  }
+
+  /* ═════════════════════════════ Responsive ═════════════════════════════ */
+  @media (max-width: 1280px) {
+    .live-badge .lb-text {
+      @apply max-w-26;
+    }
+  }
+  @media (max-width: 1100px) {
+    .topbar {
+      @apply gap-2;
+    }
+    .topbar__titles {
+      @apply sr-only;
+    }
+    .live-badge .lb-text {
+      @apply hidden;
+    }
+    .live-badge {
+      @apply w-9 justify-center px-0;
+    }
+  }
+
+  /* ≤860px: نفس نقطة sidebar.js — المعاينة فوق، والشريط لوحة سفلية (bottom sheet) */
+  @media (max-width: 860px) {
+    .topbar {
+      @apply h-auto flex-wrap gap-y-2 px-2.5 pb-2 pt-2.5;
+    }
+    .topbar__brand {
+      @apply order-1;
+    }
+    .topbar__pages {
+      @apply order-2 justify-end;
+    }
+    .topbar__actions {
+      @apply order-3 -mx-2.5 w-[calc(100%+1.25rem)] overflow-x-auto px-2.5 pb-0.5 scrollbar-none;
+      @apply mask-[linear-gradient(to_left,transparent,#000_12px,#000_calc(100%-12px),transparent)];
+    }
+    #btn-save {
+      @apply ms-auto;
+    }
+    .pages-dropdown__btn {
+      @apply max-w-none;
+    }
+
+    .editor-layout,
+    .editor-layout.is-sidebar-collapsed {
+      @apply grid-cols-[minmax(0,1fr)];
+    }
+    .editor-layout {
+      @apply grid-rows-[minmax(0,1fr)_0_min(46dvh,32rem)];
+    }
+    .editor-layout.is-sidebar-collapsed {
+      @apply grid-rows-[minmax(0,1fr)_0_auto];
+    }
+    .editor-layout > .preview-area {
+      @apply row-[1];
+    }
+    .editor-layout > .sidebar-resizer {
+      @apply hidden row-[2];
+    }
+    .editor-layout > .editor-sidebar {
+      @apply row-[3];
+    }
+    .editor-sidebar {
+      @apply -mt-3 flex-col rounded-t-3xl border-s-0 border-t shadow-[0_-12px_40px_-16px_rgb(0_0_0/0.35)];
+    }
+    .editor-sidebar::before {
+      /* مقبض اللوحة السفلية */
+      @apply content-[''] absolute left-1/2 top-1.5 z-1 h-1 w-10 -translate-x-1/2 rounded-full bg-ed-border-strong;
+    }
+    .editor-tabs {
+      @apply h-auto w-full flex-row justify-around gap-1 overflow-x-auto overflow-y-hidden border-b border-e-0 px-2 pb-1.5 pt-4;
+    }
+    .etab,
+    .sidebar-toggle {
+      @apply size-10;
+    }
+    .etab.is-active::before {
+      @apply -bottom-1.5 left-1/2 top-auto h-0.75 w-5 -translate-x-1/2 translate-y-0 rounded-full;
+    }
+    .sidebar-toggle {
+      @apply mb-0;
+    }
+    .sidebar-toggle::after {
+      @apply hidden;
+    }
+    .sidebar-toggle__icon {
+      @apply rotate-90;
+    }
+    .sidebar-toolbar {
+      @apply hidden;
+    }
+    .preview-frame-wrap {
+      @apply p-2.5 pb-5;
+    }
+    .preview-statusbar {
+      @apply pb-3;
+    }
+    .status-meta .status-chip:nth-child(n + 3) {
+      @apply hidden;
+    }
+    .epanel__head {
+      @apply px-4 pb-3 pt-3;
+    }
+  }
+  /* شاشات قصيرة (جوال صغير/أفقي): شريط علوي بسطر واحد + لوحة أقصر حتى تبقى المعاينة صالحة */
+  @media (max-width: 860px) and (max-height: 640px) {
+    .topbar {
+      @apply flex-nowrap gap-2 py-2;
+    }
+    .topbar__pages {
+      @apply max-w-44 shrink;
+    }
+    .topbar__actions {
+      @apply mx-0 w-auto min-w-0 flex-1 px-0;
+    }
+    #btn-save {
+      @apply order-first me-1 ms-0;
+    }
+    .editor-layout {
+      @apply grid-rows-[minmax(0,1fr)_0_50dvh];
+    }
+    .preview-statusbar {
+      @apply hidden;
+    }
+    .preview-frame-wrap {
+      @apply p-1.5 pb-4;
+    }
+  }
+  /* أفقي قصير: اللوحة بجانب المعاينة (التبويبات تبقى أفقية أعلاها)؛ عند الطي تعود شريطًا سفليًا والمعاينة بالكامل */
+  @media (max-width: 860px) and (max-height: 500px) and (orientation: landscape) {
+    .editor-layout:not(.is-sidebar-collapsed) {
+      @apply grid-cols-[minmax(0,1fr)_0_min(46vw,24rem)] grid-rows-[minmax(0,1fr)];
+    }
+    .editor-layout:not(.is-sidebar-collapsed) > .editor-sidebar {
+      @apply col-start-3 row-start-1 mt-0 rounded-none border-s border-t-0 shadow-none;
+    }
+    .editor-layout:not(.is-sidebar-collapsed) > .preview-area {
+      @apply col-start-1 row-start-1;
+    }
+    .editor-layout:not(.is-sidebar-collapsed) > .editor-sidebar::before {
+      @apply hidden;
+    }
+    .editor-layout:not(.is-sidebar-collapsed) .editor-tabs {
+      @apply pt-1.5;
+    }
+    .editor-layout:not(.is-sidebar-collapsed) .preview-frame-wrap {
+      @apply pb-1.5;
+    }
+    .epanel__head .epanel__hint {
+      @apply hidden;
+    }
+  }
+  @media (max-width: 640px) {
+    /* الحفظ أول الصف القابل للتمرير — ظاهر دائمًا على الجوال */
+    #btn-save {
+      @apply order-first me-1 ms-0;
+    }
+  }
+  @media (max-width: 480px) {
+    .brand-mark {
+      @apply size-8 rounded-lg;
+    }
+    .status-meta {
+      @apply hidden;
+    }
+    .compat-overlay {
+      @apply items-end p-0;
+    }
+    .device-toolbar__info > b,
+    .device-toolbar__sep {
+      @apply hidden;
+    }
+    .compat-panel {
+      @apply max-h-[92dvh] rounded-b-none rounded-t-3xl;
+    }
+    .library__grid,
+    .gal-grid,
+    .pp-grid {
+      @apply grid-cols-2;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after,
+    ::backdrop {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+  @media (forced-colors: active) {
+    .sidebar-resizer::after,
+    .rail-tooltip,
+    .etab.is-active::before {
+      @apply bg-[CanvasText] forced-color-adjust-none;
+    }
+  }
+}
+
