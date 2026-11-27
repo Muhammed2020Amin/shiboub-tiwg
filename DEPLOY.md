@@ -217,7 +217,7 @@ curl -s -H "Host: $HOST" -H "X-Forwarded-Proto: https" \
 
 ### الإصلاح (في هذا الإصدار — يعمل بدون أي إعداد)
 - `*.onrender.com` أُضيف إلى **قائمتين مدمجتين**: `server.allowedHosts` في `vite-host.mjs` و`hostAllowed` في `editor-api.mjs` (بنفس منطق `*.e2b.app` المنصّة) → أي نشر على Render يعمل فوراً بلا متغيّرات بيئة.
-- `render.yaml` جديد: مسار صحة `/api-studio/status` (JSON ثابت لا يعتمد على Vite) + القيم الصحيحة للمتغيّرات + باقة `standard_plus` (2GB).
+- كان هناك `render.yaml` (مسار صحة `/api-studio/status` + قيم البيئة + باقة `standard_plus` 2GB) — **حُذف من المستودع بقرار المالك** عند الانتقال إلى استضافة أخرى؛ القيم الموثّقة تبقى هنا لأي عودة مستقبلية.
 - اختبار انحدار: مضيف `shiboub-tiwg.onrender.com` مقبول في `audit-regressions.test.mjs`.
 
 ### ما يُنفَّذ على الخدمة الحالية بعد رفع الكود
