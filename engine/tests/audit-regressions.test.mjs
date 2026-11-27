@@ -63,7 +63,7 @@ export const fetchUpstream=(input)=>globalThis.__studioRegressionUpstream(input)
   });
   await t.test('forged forwarded host and numeric-looking DNS hosts cannot bypass host guard', () => {
     for (const headers of [{ host: 'attacker.example', 'x-forwarded-host': 'localhost:5180' }, { host: '127.attacker.example:5180' }, { host: '10.attacker.example' }, { host: '127.999.0.1' }, { host: 'localhost:5180', origin: 'null' }, { host: 'localhost:5180', origin: 'https://attacker.example' }]) assert.throws(() => assertMutationAllowed({ headers }), { statusCode: 403 });
-    for (const host of ['localhost:5180', '127.0.0.1:5180', 'studio.test:5180', '5180-sandbox.e2b.app']) assert.doesNotThrow(() => assertMutationAllowed({ headers: { host, origin: `http://${host}` } }));
+    for (const host of ['localhost:5180', '127.0.0.1:5180', 'studio.test:5180', '5180-sandbox.e2b.app', 'shiboub-tiwg.onrender.com']) assert.doesNotThrow(() => assertMutationAllowed({ headers: { host, origin: `http://${host}` } }));
   });
   await t.test('single atomic snapshot: rename failure preserves memory, revision and disk; legacy read migration', async () => {
     assert.equal(theme.loadSaved().settings.initial, true);

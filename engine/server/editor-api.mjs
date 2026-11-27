@@ -100,7 +100,7 @@ export async function readJsonBody(req, limit) {
 
 // ── حماية الطلبات المعدِّلة (R8 في تقرير Twig: لا مصادقة/‏DNS rebinding) ──
 // 1) Origin (إن أُرسل) يجب أن يطابق المضيف — يمنع CSRF من مواقع أخرى.
-// 2) المضيف من قائمة مسموحة (loopback/شبكة خاصة/‏*.e2b.app/‏.test/‏.local + STUDIO_ALLOWED_HOSTS) — يحد DNS rebinding.
+// 2) المضيف من قائمة مسموحة (loopback/شبكة خاصة/‏*.e2b.app/‏*.onrender.com/‏.test/‏.local + STUDIO_ALLOWED_HOSTS) — يحد DNS rebinding.
 const EXTRA_HOSTS = String(process.env.STUDIO_ALLOWED_HOSTS || '')
   .split(',')
   .map((h) => h.trim().toLowerCase())
@@ -114,7 +114,7 @@ function hostAllowed(hostHeader) {
     host === '::1' ||
     (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) && host.split('.').every((n) => Number(n) <= 255) &&
       /^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host)) ||
-    /\.(e2b\.app|test|local|localhost)$/.test(host)
+    /\.(e2b\.app|onrender\.com|test|local|localhost)$/.test(host)
   );
 }
 export function assertMutationAllowed(req) {

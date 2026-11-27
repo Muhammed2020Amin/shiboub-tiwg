@@ -169,7 +169,7 @@ export async function createViteHost({ httpServer, onLog = console.log } = {}) {
       ...(config.server || {}),
       middlewareMode: true,
       hmr: { server: httpServer },
-      allowedHosts: config.server?.allowedHosts ?? ['.e2b.app', '.test', '.local', ...String(process.env.STUDIO_ALLOWED_HOSTS || '').split(',').map((h) => h.trim()).filter(Boolean)],
+      allowedHosts: config.server?.allowedHosts ?? ['.e2b.app', '.onrender.com', '.test', '.local', ...String(process.env.STUDIO_ALLOWED_HOSTS || '').split(',').map((h) => h.trim()).filter(Boolean)],
       fs: { ...(config.server?.fs || {}), deny: [...STUDIO_FS_DENY, ...(config.server?.fs?.deny || [])] },
       watch: { ignored: ['**/engine/data/**', '**/engine/.secrets/**', '**/node_modules/**', '**/dist/**'] },
     },
