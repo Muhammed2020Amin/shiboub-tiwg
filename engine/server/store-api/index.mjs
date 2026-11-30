@@ -166,9 +166,12 @@ export async function handleStoreApi(req, res, url) {
 
   try {
     const rawBody = await readRaw(req);
+    if (loadStudioConfig().storeId !== storeId || loadStudioConfig().mode !== mode) {
+      return send(res, 409, { status: 409, success: false, error: { code: 'STUDIO_STORE_CHANGED', message: 'Store context changed while reading request' } });
+    }
 
     // 1) المحاكاة — في الوضع المحلي فقط. الوضع الحي لا يحاكي شيئًا.
-    const sim = real ? null : await handleSimulation({ req, url, apiPath, lang, rawBody, origin: originFor(req) });
+    const sim = real ? null : await handleSimulation({ req, url, apiPath, lang, rawBody, storeId, origin: originFor(req) });
     if (sim) {
       ({ status, body } = sim);
       if (sim.headers?.['set-cookie']) extraHeaders['set-cookie'] = sim.headers['set-cookie'];
@@ -266,7 +269,7 @@ export async function handleStoreApi(req, res, url) {
         }
       }
       // 4) ذاكرة المنتجات لتسعير المحاكاة (الوضع المحلي فقط)
-      if (!real && req.method === 'GET' && status < 400) rememberProducts(lang, apiPath, body);
+      if (!real && req.method === 'GET' && status < 400) rememberProducts(lang, apiPath, body, storeId);
     }
     // قائمة أقسام صفحة (component/list?hooks=…) بلا رد محفوظ/حي: سلة تعيد قائمة فارغة لا خطأ —
     // فتظهر أقسام المحرر المضافة لتلك الصفحة حتى في الوضع المحلي.

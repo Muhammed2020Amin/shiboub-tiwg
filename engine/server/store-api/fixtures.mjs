@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { fixtureBelongsToStore } from '../store-resources.mjs';
 import { FIXTURES_DIR, readJson, writeJson } from '../config.mjs';
 
 /** معاملات لا تؤثر على المحتوى (ضجيج/كاش) فتُستبعد من مفتاح المطابقة. */
@@ -56,7 +57,7 @@ export function saveFixture(req, status, body) {
  * fixtures قديمة سُجّلت بلا حقل scope (نسخ سابقة لم تكن تعرف النطاق) لا تطابق أي طلب حالي
  * (نطاق الطلب نصّ دائمًا) — فكان وضع mock ينهار بالكامل بعد الترقية: ‎404 mock-miss‎ لكل رد
  * ومنها store/settings ←500. allowLegacy (وضع mock وحده) يفعّلها كآخر ملاذ معلَّم `legacy`:
- * لا نعرف عملتها/نطاقها الأصلي فتبقى تقريبية، ولا تُستخدم أبدًا لبدائل قراءات Live عند انقطاع
+ * تُربط بمالك قديم مثبت في resource-migration.json، وتبقى تقريبية في العملة/الشكل، ولا تُستخدم أبدًا لبدائل قراءات Live عند انقطاع
  * سلة (تُترك strict هناك — راجع اختبار «legacy fixtures cannot satisfy live fallback»).
  */
 /** المعاملات التي تغيّر «نوع» الرد لا مجرد محتواه (تُطابق حرفيًا حتى في المطابقة التقريبية). */
@@ -72,6 +73,8 @@ export function findFixture(req, { allowLegacy = false } = {}) {
   if (exact) return { fixture: exact, approximate: false };
   const kind = kindOf(req.query);
   const want = req.scope || '';
+  let storeId;
+  try { const parts = JSON.parse(want); if (Array.isArray(parts)) storeId = parts[0]; } catch {}
   const scoped = { sameLang: null, anyLang: null };
   const legacy = { sameLang: null, anyLang: null };
   for (const fx of index.values()) {
@@ -80,7 +83,7 @@ export function findFixture(req, { allowLegacy = false } = {}) {
     // معاملات «نوع» الرد يجب أن تتطابق: component/list?hooks=… (أقسام صفحة) ليست قائمة الرئيسية،
     // و?show_in=pages ليست ?hooks=… — وإلا ظهرت عناصر الرئيسية داخل صفحة المنتج في وضع mock.
     if (kindOf(r.query) !== kind) continue;
-    const bucket = (r.scope || '') === want ? scoped : !r.scope && allowLegacy ? legacy : null;
+    const bucket = (r.scope || '') === want ? scoped : !r.scope && allowLegacy && storeId && fixtureBelongsToStore(fx, storeId, { allowLegacy: true }) ? legacy : null;
     if (!bucket) continue;
     if (r.lang === req.lang && !bucket.sameLang) bucket.sameLang = fx;
     if (!bucket.anyLang) bucket.anyLang = fx;
@@ -118,10 +121,13 @@ export function findSideFixture(req) {
   if (!side) return null;
   if (!index) load();
   const want = normalizeSidePath(req.path);
+  let storeId;
+  try { const parts = JSON.parse(req.scope); if (Array.isArray(parts)) storeId = parts[0]; } catch {}
   // تطابق النمط: نفس اللغة أولًا، ثم أي لغة — وأردود 4xx المسجّلة لا تُورَّث.
   let fallback = null;
   for (const fx of index.values()) {
     const r = fx.request;
+    if (req.scope && (!storeId || !fixtureBelongsToStore(fx, storeId, { allowLegacy: true }))) continue;
     if (r.method !== req.method || normalizeSidePath(r.path) !== want || fx.status >= 400) continue;
     if (r.lang === req.lang) return { fixture: fx, approximate: true, kind: 'pattern' };
     if (!fallback) fallback = fx;

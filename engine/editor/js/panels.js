@@ -60,6 +60,7 @@ function renderStats() {
   renderSim();
 }
 async function renderSim() {
+  const storeId = ED.storeId;
   const box = $('#sim-box');
   const line = (k, v) => `<div class="stat-line"><span>${k}</span><b>${esc(v)}</b></div>`;
   // الوضع الحي = حقيقي بالكامل كالمحرك الرسمي: لا محاكاة تُعرض ولا تُصفَّر
@@ -78,7 +79,7 @@ async function renderSim() {
   }
   let sim = ED.sim;
   if (!sim) {
-    try { sim = ED.sim = await api('/api-studio/sim'); } catch { box.innerHTML = '<h3>المحاكاة</h3><p class="epanel__hint">تعذر القراءة.</p>'; return; }
+    try { sim = await api('/api-studio/sim'); if (ED.storeId !== storeId || sim.store_id !== storeId) return; ED.sim = sim; } catch { if (ED.storeId === storeId) box.innerHTML = '<h3>المحاكاة</h3><p class="epanel__hint">تعذر القراءة.</p>'; return; }
   }
   box.innerHTML = `<h3><i class="sicon-user" aria-hidden="true"></i> محاكاة السلة والدخول والطلبات (الوضع المحلي)</h3>
     ${line('رمز التحقق (OTP)', sim.otp_code)}
@@ -88,8 +89,9 @@ async function renderSim() {
     ${line('طلبات محاكاة', sim.orders)}
     <p class="epanel__hint">الوضع المحلي بلا اتصال: السلة والدخول والمفضلة والطلبات محاكاة محلية (${esc(sim.file || '')}). في الوضع الحي كل ذلك حقيقي في سلة.</p>`;
   box.append(h('button', { class: 'btn btn--sm', html: '<i class="sicon-history" aria-hidden="true"></i> تصفير المحاكاة', onclick: async () => {
-    if (!(await confirmDialog('تُحذف كل الحسابات والسلال والطلبات المحاكاة.', { title: 'تصفير المحاكاة؟', confirmLabel: 'تصفير', danger: true }))) return;
-    try { await api('/api-studio/sim/reset', { method: 'POST' }); ED.sim = null; toast('صُفّرت المحاكاة', 'success'); renderStats(); frame().contentWindow?.location.reload(); }
+    if (!(await confirmDialog('تُحذف الحسابات والسلال والطلبات المحاكاة للمتجر المحدد فقط.', { title: 'تصفير المحاكاة؟', confirmLabel: 'تصفير', danger: true }))) return;
+    if (ED.storeId !== storeId) return;
+    try { await api('/api-studio/sim/reset', { method: 'POST' }); if (ED.storeId !== storeId) return; ED.sim = null; toast('صُفّرت المحاكاة', 'success'); renderStats(); frame().contentWindow?.location.reload(); }
     catch (err) { toast(err.message, 'error'); }
   } }));
 }

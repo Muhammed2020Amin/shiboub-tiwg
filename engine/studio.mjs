@@ -31,7 +31,9 @@ import { createViteHost } from './server/vite-host.mjs';
 import { createSsrHandler, publicOrigin } from './server/ssr-runtime.mjs';
 import { simulationOverlay } from './server/store-api/sim-overlay.mjs';
 import { handleSimPages } from './server/sim-pages.mjs';
-import { onSimChange, simSummary } from './server/store-api/simulation.mjs';
+import { installSimulationStorage } from './client/simulation-storage.js';
+import { initializeStoreResources } from './server/store-resources.mjs';
+import { initializeSimulation, onSimChange, simSummary } from './server/store-api/simulation.mjs';
 import { onSyncProgress } from './server/live-sync.mjs';
 import { onHealthChange } from './server/store-api/upstream.mjs';
 import { broadcast } from './server/editor-api.mjs';
@@ -49,6 +51,8 @@ if (major < 22 || (major === 22 && minor < 22)) {
 }
 
 const studio = loadStudioConfig();
+initializeStoreResources();
+initializeSimulation();
 initializeStoreState();
 
 // سجلات تتبّع المحرك الرسمي في وضع التطوير (HomeComponentRenderer RENDER/MOUNT لكل قسم في كل طلب SSR)
@@ -89,10 +93,12 @@ registerOverlay(simulationOverlay);
 installDraftFetch(INTERNAL_ORIGIN);
 
 // أحداث لوحة البيانات في المحرر عبر قناة SSE نفسها.
-let simTimer = null;
-onSimChange(() => {
-  clearTimeout(simTimer);
-  simTimer = setTimeout(() => broadcast('sim-change', simSummary()), 150);
+const simTimers = new Map();
+onSimChange(({ store_id }) => {
+  clearTimeout(simTimers.get(store_id));
+  simTimers.set(store_id, setTimeout(() => {
+    simTimers.delete(store_id); broadcast('sim-change', simSummary(store_id));
+  }, 150));
 });
 onSyncProgress((p) => broadcast('sync-progress', p));
 onHealthChange((h) => broadcast('upstream', h));
@@ -171,7 +177,7 @@ const server = http.createServer(async (req, res) => {
     // أو بعد 20s كحد أقصى أمان. سكربت كلاسيكي في مقدمة head يُنفَّذ أثناء التحليل
     // قبل وحدة الـ SDK (type=module تُؤجَّل).
     installHtmlRewrite(res, [
-      ['<head>', `<head><script type="application/json" id="studio-runtime-config">${runtimeConfig}</script><script>(function () {
+      ['<head>', `<head><script type="application/json" id="studio-runtime-config">${runtimeConfig}</script><script>(${installSimulationStorage.toString()})(${runtimeConfig});</script><script>(function () {
   var queue = [], orig = CustomElementRegistry.prototype.define, flushed = false, t0 = Date.now();
   window.addEventListener('studio:router-ready', function () { window.__shiboubHydrated = true; });
   var flush = function () {

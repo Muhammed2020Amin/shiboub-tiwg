@@ -54,11 +54,12 @@ button:disabled{opacity:.6;cursor:default}
 `;
 
 // ───────────────────────── صفحة الحسابات (iframe الدخول) ─────────────────────────
-function accountsPage() {
+function accountsPage(storeId) {
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>تسجيل الدخول — محاكاة</title><style>${BASE_CSS}body{padding:22px}</style></head><body>
 <div id="app"></div>
 <script>
+const STORE_ID=${JSON.stringify(storeId)};
 const OTP=${JSON.stringify(OTP_CODE)};
 const T={ar:{title:'تسجيل الدخول',sub:'محاكاة محلية للاستوديو — لا يُرسل شيء إلى سلة.',mobile:'الجوال',email:'البريد',phone:'رقم الجوال',mail:'البريد الإلكتروني',send:'إرسال رمز التحقق',code:'رمز التحقق',verify:'تحقق',back:'تغيير',hint:'رمز المحاكاة: ',newTitle:'حساب جديد',newSub:'أكمل بياناتك لإنشاء حساب المحاكاة',first:'الاسم الأول',last:'اسم العائلة',create:'إنشاء الحساب',done:'تم تسجيل الدخول ✓',standalone:'هذه الصفحة تعمل داخل نافذة الدخول في المتجر.'},
 en:{title:'Sign in',sub:'Local studio simulation — nothing is sent to Salla.',mobile:'Mobile',email:'Email',phone:'Mobile number',mail:'Email address',send:'Send code',code:'Verification code',verify:'Verify',back:'Change',hint:'Simulation code: ',newTitle:'New account',newSub:'Complete your details to create a simulated account',first:'First name',last:'Last name',create:'Create account',done:'Signed in ✓',standalone:'This page runs inside the store login modal.'}};
@@ -68,7 +69,7 @@ const inFrame=window.parent!==window;
 function post(type,message){ if(inFrame) parent.postMessage({source:'login',type:'iframe::'+type,message},'*'); }
 function height(){ post('height',{height:Math.ceil(document.documentElement.scrollHeight)+4}); }
 async function api(path,body){
-  const r=await fetch(S.api+'/'+path,{method:'POST',credentials:'include',headers:{'content-type':'application/json','accept-language':S.lang,'lang':S.lang},body:JSON.stringify(body)});
+  const r=await fetch(S.api+'/'+path,{method:'POST',credentials:'include',headers:{'x-studio-store':STORE_ID,'content-type':'application/json','accept-language':S.lang,'lang':S.lang},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error((j&&j.error&&j.error.message)||('HTTP '+r.status));
   return j;
@@ -111,7 +112,7 @@ render(); post('ready',{});
 }
 
 // ───────────────────────── صفحة الدفع ─────────────────────────
-function checkoutPage({ lang, cart, account, error, form = {} }) {
+function checkoutPage({ lang, cart, account, error, storeId, form = {} }) {
   const en = lang === 'en';
   const L = en
     ? { title: 'Checkout (simulation)', sub: 'Local studio checkout — no payment, nothing is sent to Salla.', items: 'Items', subtotal: 'Subtotal', discount: 'Discount', shipping: 'Shipping', free: 'Free', total: 'Total', tax: 'incl. VAT', address: 'Shipping address', city: 'City', street: 'Address', pay: 'Payment method', cod: 'Cash on delivery', bank: 'Bank transfer', card: 'Card (simulated)', place: 'Place order', back: 'Back to cart', empty: 'Your cart is empty.', login: 'Sign in from the store first to check out.' }
@@ -128,7 +129,7 @@ function checkoutPage({ lang, cart, account, error, form = {} }) {
     <div class="sum"><span>${L.shipping}</span><span>${cart.real_shipping_cost ? money(cart.real_shipping_cost, lang) : L.free}</span></div>
     <div class="sum total"><span>${L.total} <small>${L.tax}</small></span><span>${money(cart.total, lang)}</span></div>
   </div>
-  <form method="post" class="card">
+  <form method="post" class="card"><input type="hidden" name="store_id" value="${esc(storeId)}">
     <h2>${L.address}</h2>
     <div class="row"><div><label>${L.city}</label><input name="city" required value="${esc(form.city || (en ? 'Riyadh' : 'الرياض'))}"></div>
     <div><label>${L.street}</label><input name="street" required value="${esc(form.street || '')}"></div></div>
@@ -151,24 +152,30 @@ ${error ? `<div class="err">${esc(error)}</div>` : ''}${body}
 
 /** يخدم صفحات المحاكاة؛ يعيد true إن خدم الطلب. */
 export async function handleSimPages(req, res, url) {
+  const config = loadStudioConfig();
+  const accountRoute = /^\/__studio\/accounts(?:\/(\d{1,20}))?(?:\/(logout))?\/?$/.exec(url.pathname);
+  const expected = accountRoute?.[1] || url.searchParams.get('_store');
+  if (/^\/__studio\/(accounts|checkout)(\/|$)/.test(url.pathname) && expected && expected !== config.storeId) {
+    res.writeHead(409, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end('Store context changed; reload the editor'); return true;
+  }
   // الوضع الحي لا يحاكي شيئًا: الدخول عبر accounts.salla.com والدفع في صفحة سلة الحقيقية.
-  if (loadStudioConfig().mode !== 'mock' && /^\/__studio\/(accounts|checkout)(\/|$)/.test(url.pathname)) {
+  if (config.mode !== 'mock' && /^\/__studio\/(accounts|checkout)(\/|$)/.test(url.pathname)) {
     res.writeHead(410, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
     res.end('Simulation pages are available in local (mock) mode only. Live mode uses Salla itself (accounts.salla.com, Salla checkout).');
     return true;
   }
   // salla.auth.logout() يُلحق iframe مخفيًا بـ ${login.url}/logout وينتظر iframe::logged-out.
-  if (url.pathname === '/__studio/accounts/logout') {
+  if (accountRoute && accountRoute[2] === 'logout') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(`<!doctype html><meta charset="utf-8"><title>logout</title><script>
-fetch('/store/v1/auth/logout',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:'{}'})
+fetch('/store/v1/auth/logout',{method:'POST',credentials:'include',headers:{'content-type':'application/json','x-studio-store':${JSON.stringify(config.storeId)}},body:'{}'})
   .catch(()=>{}).finally(()=>{ if(parent!==window) parent.postMessage({source:'login',type:'iframe::logged-out',message:{}},'*'); });
 </script>`);
     return true;
   }
-  if (url.pathname === '/__studio/accounts' || url.pathname === '/__studio/accounts/') {
+  if (accountRoute && !accountRoute[2]) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    res.end(accountsPage());
+    res.end(accountsPage(config.storeId));
     return true;
   }
   if (url.pathname !== '/__studio/checkout') return false;
@@ -181,22 +188,25 @@ fetch('/store/v1/auth/logout',{method:'POST',credentials:'include',headers:{'con
       return true;
     }
     const form = await readForm(req);
+    if (form.store_id !== config.storeId || loadStudioConfig().storeId !== config.storeId || loadStudioConfig().mode !== 'mock') {
+      res.writeHead(409, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Store context changed; reload checkout'); return true;
+    }
     const formLang = form.lang === 'en' ? 'en' : lang;
     try {
-      const ident = identityOf(authReq, { create: false });
+      const ident = identityOf(authReq, { create: false, storeId: config.storeId });
       const order = await placeOrder(ident, { address: { city: form.city, street: form.street }, payment: form.payment, lang: formLang, origin: publicOrigin(req) });
       res.writeHead(303, { location: `/${formLang}/thankyou/${order.id}` });
       res.end();
     } catch (err) {
-      const { ident, cart } = await cartForRequest(authReq, formLang);
+      const { ident, cart } = await cartForRequest(authReq, formLang, config.storeId);
       res.writeHead(err.statusCode && err.statusCode < 500 ? err.statusCode : 500, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(checkoutPage({ lang: formLang, cart, account: ident.account, error: err.message, form }));
+      res.end(checkoutPage({ storeId: config.storeId, lang: formLang, cart, account: ident.account, error: err.message, form }));
     }
     return true;
   }
-  const { ident, cart } = await cartForRequest(authReq, lang);
+  const { ident, cart } = await cartForRequest(authReq, lang, config.storeId);
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(checkoutPage({ lang, cart, account: ident.account }));
+  res.end(checkoutPage({ storeId: config.storeId, lang, cart, account: ident.account }));
   return true;
 }
 

@@ -1,7 +1,7 @@
 // محاكاة الزائر المحلية (نظير dev/server/simulation.mjs في Twig) — سلة · دخول · مفضلة · طلبات.
 //
 // المبدأ كما في Twig: لا كتابة صاعدة أبدًا. كل ما يخص الزائر يُحفظ محليًا في
-// dev/.secrets/simulation.json (0600) في كل الأوضاع (mock/live/record)؛ الكتالوج وحده يأتي
+// engine/.secrets/simulation.stores/<store-id>.json (0600) في وضع mock فقط؛ الكتالوج وحده يأتي
 // من البيانات (تجهيزات أو المتجر الحي).
 //
 // الهوية:
@@ -13,11 +13,13 @@
 //
 // الدخول: صفحة الحسابات المحلية (/__studio/accounts) تحل محل iframe ‏accounts.salla.com
 // (login.url) وتستدعي auth/{type}/send_verification ← verify ← register هنا. رمز التحقق: 1111.
-import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { SECRETS_DIR, INTERNAL_API_BASE, PORT, loadStudioConfig } from '../config.mjs';
+import { INTERNAL_API_BASE, PORT } from '../config.mjs';
 import { allFixtures } from './fixtures.mjs';
+import { fixtureBelongsToStore } from '../store-resources.mjs';
+import { simulationDb, simulationEntry, simulationStoreId, withSimulationStore, persistSimulation, emptySimulation, simulationFileForStore, legacySimulationOwner } from './simulation-state.mjs';
+export { initializeSimulation } from './simulation-state.mjs';
 import { simulationCookiePolicy } from '../cookie-policy.mjs';
 
 export const SIM_COOKIE = 'studio_sim';
@@ -33,29 +35,7 @@ const MAX_SESSIONS = 2000;
 const MAX_LINES = 100;
 const SID_RE = /^[a-f0-9]{40}$/;
 
-const FILE = process.env.STUDIO_SIM_FILE || path.join(SECRETS_DIR, 'simulation.json');
-const empty = () => ({ version: 1, secret: crypto.randomBytes(32).toString('hex'), seq: 900000001, sessions: {}, carts: {}, accounts: {}, orders: {} });
-let db = load();
-function load() {
-  try {
-    const v = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    if (v?.version === 1 && v.secret) return { ...empty(), ...v };
-  } catch (err) {
-    if (err.code !== 'ENOENT') console.warn('[sim] ملف المحاكاة تالف — يبدأ من جديد:', err.message);
-  }
-  return empty();
-}
-let saveTimer = null;
-function save() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    fs.mkdirSync(path.dirname(FILE), { recursive: true, mode: 0o700 });
-    const tmp = `${FILE}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(db), { mode: 0o600 });
-    fs.renameSync(tmp, FILE);
-  }, 50);
-  saveTimer.unref?.();
-}
+const save = persistSimulation;
 const listeners = new Set();
 export function onSimChange(fn) {
   listeners.add(fn);
@@ -65,7 +45,7 @@ function changed(kind, detail = {}) {
   save();
   for (const fn of listeners) {
     try {
-      fn({ kind, ...detail });
+      fn({ kind, store_id: simulationStoreId(), ...detail });
     } catch {}
   }
 }
@@ -74,7 +54,7 @@ const fail = (status, message, extra = {}) => {
   throw Object.assign(new Error(message), { statusCode: status, extra });
 };
 const clean = (v, max = 160) => String(v ?? '').trim().slice(0, max);
-const storeIdNum = () => Number(loadStudioConfig().storeId);
+const storeIdNum = () => Number(simulationStoreId());
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 // ───────────────────────── JWT محلي ─────────────────────────
@@ -82,20 +62,20 @@ const b64u = (buf) => Buffer.from(buf).toString('base64url');
 function signToken(accountId) {
   const now = Math.floor(Date.now() / 1000);
   const head = b64u(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const body = b64u(JSON.stringify({ iss: 'shiboub-studio', sub: String(accountId), store_id: storeIdNum(), iat: now, exp: now + TOKEN_TTL_S, sim: true }));
-  const sig = crypto.createHmac('sha256', db.secret).update(`${head}.${body}`).digest('base64url');
+  const body = b64u(JSON.stringify({ iss: 'shiboub-studio', sub: String(accountId), store_id: simulationStoreId(), iat: now, exp: now + TOKEN_TTL_S, sim: true }));
+  const sig = crypto.createHmac('sha256', simulationDb().secret).update(`${head}.${body}`).digest('base64url');
   return `${head}.${body}.${sig}`;
 }
 function verifyToken(token) {
   const parts = String(token || '').split('.');
   if (parts.length !== 3) return null;
-  const expect = crypto.createHmac('sha256', db.secret).update(`${parts[0]}.${parts[1]}`).digest();
+  const expect = crypto.createHmac('sha256', simulationDb().secret).update(`${parts[0]}.${parts[1]}`).digest();
   const got = Buffer.from(parts[2], 'base64url');
   if (got.length !== expect.length || !crypto.timingSafeEqual(got, expect)) return null;
   try {
     const p = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-    if (!p.exp || p.exp < Date.now() / 1000) return null;
-    return db.accounts[p.sub] ? p : null;
+    if (String(p.store_id) !== simulationStoreId() || !p.exp || p.exp < Date.now() / 1000) return null;
+    return simulationDb().accounts[p.sub] ? p : null;
   } catch {
     return null;
   }
@@ -106,86 +86,103 @@ function parseCookies(header) {
   const out = {};
   for (const part of String(header || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) { try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch {} }
   }
   return out;
 }
-export function simIdFromCookie(cookieHeader) {
-  const sid = parseCookies(cookieHeader)[SIM_COOKIE];
+export function simIdFromCookie(cookieHeader, storeId = simulationStoreId()) {
+  const cookies = parseCookies(cookieHeader);
+  const sid = cookies[`${SIM_COOKIE}_${storeId}`] || (legacySimulationOwner() === String(storeId) ? cookies[SIM_COOKIE] : null);
   return SID_RE.test(sid || '') ? sid : null;
 }
 /** هوية الطلب: { sid, session, account, setCookies[] } — تُنشئ جلسة ضيف للمتصفح عند الحاجة. */
 function identify(req, { create = true } = {}) {
   const setCookies = [];
   const auth = String(req.headers.authorization || '');
-  const claims = auth.startsWith('Bearer ') ? verifyToken(auth.slice(7).trim()) : null;
-  const account = claims ? db.accounts[claims.sub] : null;
+  const claims = (auth.startsWith('Bearer ') ? verifyToken(auth.slice(7).trim()) : null)
+    || verifyToken(parseCookies(req.headers.cookie)[`studio_token_${simulationStoreId()}`]);
+  const account = claims ? simulationDb().accounts[claims.sub] : null;
   let sid = (typeof req.headers[SIM_HEADER] === 'string' && SID_RE.test(req.headers[SIM_HEADER]) && req.headers[SIM_HEADER]) || simIdFromCookie(req.headers.cookie);
-  let session = sid ? db.sessions[sid] : null;
+  let session = sid ? simulationDb().sessions[sid] : null;
   if (!session && create) {
     pruneSessions();
     sid = crypto.randomBytes(20).toString('hex');
-    session = db.sessions[sid] = { created: Date.now(), touched: Date.now(), cartId: null };
-    setCookies.push(`${SIM_COOKIE}=${sid}; Path=/; HttpOnly; SameSite=${simulationCookiePolicy(req)}; Max-Age=${SESSION_TTL_MS / 1000}`);
+    session = simulationDb().sessions[sid] = { created: Date.now(), touched: Date.now(), cartId: null };
+    setCookies.push(`${SIM_COOKIE}_${simulationStoreId()}=${sid}; Path=/; HttpOnly; SameSite=${simulationCookiePolicy(req)}; Max-Age=${SESSION_TTL_MS / 1000}`);
     save();
   }
   if (session) session.touched = Date.now();
-  return { sid, session, account, claims, setCookies };
+  return { storeId: simulationStoreId(), sid, session, account, claims, setCookies };
 }
 function pruneSessions() {
   const now = Date.now();
-  for (const [id, s] of Object.entries(db.sessions)) if (now - s.touched > SESSION_TTL_MS) delete db.sessions[id];
-  const ids = Object.keys(db.sessions);
+  for (const [id, s] of Object.entries(simulationDb().sessions)) if (now - s.touched > SESSION_TTL_MS) delete simulationDb().sessions[id];
+  const ids = Object.keys(simulationDb().sessions);
   if (ids.length >= MAX_SESSIONS) {
-    ids.sort((a, b) => db.sessions[a].touched - db.sessions[b].touched);
-    for (const id of ids.slice(0, ids.length - MAX_SESSIONS + 1)) delete db.sessions[id];
+    ids.sort((a, b) => simulationDb().sessions[a].touched - simulationDb().sessions[b].touched);
+    for (const id of ids.slice(0, ids.length - MAX_SESSIONS + 1)) delete simulationDb().sessions[id];
   }
 }
 function tokenCookie(req, token) {
   // نفس اسم كوكي المحرك (AUTH_TOKEN_COOKIE_NAME) — بلا HttpOnly لأن المحرك يقرؤه من document.cookie أيضًا.
-  return token
-    ? `token=${token}; Path=/; SameSite=${simulationCookiePolicy(req)}; Max-Age=${TOKEN_TTL_S}`
-    : `token=; Path=/; SameSite=${simulationCookiePolicy(req)}; Max-Age=0`;
+  const suffix = `Path=/; SameSite=${simulationCookiePolicy(req)}; Max-Age=${token ? TOKEN_TTL_S : 0}`;
+  return [`token=${token || ''}; ${suffix}`, `studio_token_${simulationStoreId()}=${token || ''}; HttpOnly; ${suffix}`];
+}
+
+/** Keep the SDK's single `token` cookie aligned with this store before mock SSR. Live never calls this. */
+export function simulationAuthForPage(req, storeId) {
+  return withSimulationStore(storeId, () => {
+    const cookies = parseCookies(req.headers.cookie);
+    const scoped = cookies[`studio_token_${simulationStoreId()}`];
+    const token = verifyToken(scoped) ? scoped : verifyToken(cookies.token) ? cookies.token : null;
+    const rest = String(req.headers.cookie || '').split(';').map((v) => v.trim()).filter((v) => v && !/^token=/.test(v));
+    if (token) rest.push(`token=${token}`);
+    return { cookie: rest.join('; '), setCookies: (cookies.token || null) !== token ? tokenCookie(req, token) : [] };
+  });
 }
 
 // ───────────────────────── ذاكرة المنتجات (الكتالوج من الردود نفسها) ─────────────────────────
-const productMemory = new Map(); // `${lang}:${id}` | `*:${id}` → product
+const productMemory = () => simulationEntry().products; // per-store, then language and ID
 const looksLikeProduct = (p) => p && typeof p === 'object' && p.id != null && typeof p.name === 'string' && ('price' in p || 'sale_price' in p);
 /** يُستدعى لكل رد GET يمر عبر الـ Store API: يتذكر المنتجات لتسعير السلة والمفضلة. */
-export function rememberProducts(lang, apiPath, body) {
+export function rememberProducts(lang, apiPath, body, storeId) {
+  return withSimulationStore(storeId, () => rememberProductsHere(lang, apiPath, body));
+}
+function rememberProductsHere(lang, apiPath, body) {
+  if (!/^\/products(?:\/|$)/.test(apiPath)) return;
   const d = body?.data;
   const rows = Array.isArray(d) ? d : looksLikeProduct(d) ? [d] : [];
   for (const p of rows) {
     if (!looksLikeProduct(p)) continue;
-    const prev = productMemory.get(`${lang}:${p.id}`);
+    const prev = productMemory().get(`${lang}:${p.id}`);
     // تفاصيل المنتج أغنى من صف القائمة — لا نستبدلها بصف أفقر.
     if (prev && prev.__details && !/\/details$/.test(apiPath)) continue;
     const entry = /\/details$/.test(apiPath) ? { ...p, __details: true } : p;
-    productMemory.set(`${lang}:${p.id}`, entry);
-    productMemory.set(`*:${p.id}`, entry);
+    productMemory().set(`${lang}:${p.id}`, entry);
+    productMemory().set(`*:${p.id}`, entry);
+    while (productMemory().size > 2000) productMemory().delete(productMemory().keys().next().value);
   }
 }
 // عند أول إخفاق: نقرأ كل ردود GET المحفوظة (fixtures) مرة واحدة — المنتج قد يكون في قائمة فقط.
-let warmedAt = 0;
 function warmFromFixtures() {
-  if (Date.now() - warmedAt < 30_000) return;
-  warmedAt = Date.now();
-  for (const fx of allFixtures()) if (fx.request?.method === 'GET' && fx.status < 400) rememberProducts(fx.request.lang || 'ar', fx.request.path || '', fx.body);
+  if (Date.now() - simulationEntry().warmedAt < 30_000) return;
+  simulationEntry().warmedAt = Date.now();
+  for (const fx of allFixtures()) if (fx.request?.method === 'GET' && fx.status < 400 && fixtureBelongsToStore(fx, simulationStoreId(), { allowLegacy: true })) rememberProducts(fx.request.lang || 'ar', fx.request.path || '', fx.body);
 }
 async function getProduct(id, lang) {
-  let hit = productMemory.get(`${lang}:${id}`) || productMemory.get(`*:${id}`);
+  let hit = productMemory().get(`${lang}:${id}`) || productMemory().get(`*:${id}`);
   if (hit) return hit;
   warmFromFixtures();
-  hit = productMemory.get(`${lang}:${id}`) || productMemory.get(`*:${id}`);
+  hit = productMemory().get(`${lang}:${id}`) || productMemory().get(`*:${id}`);
   if (hit) return hit;
   try {
-    const r = await fetch(`${INTERNAL_API_BASE}/products/${encodeURIComponent(id)}/details`, { headers: { 'accept-language': lang, lang } });
+    const r = await fetch(`${INTERNAL_API_BASE}/products/${encodeURIComponent(id)}/details`, { headers: { 'accept-language': lang, lang, 'x-studio-store': simulationStoreId() } });
     if (r.ok) {
       const j = await r.json();
       if (looksLikeProduct(j?.data)) return j.data;
     }
   } catch {}
-  return productMemory.get(`*:${id}`) || null;
+  return productMemory().get(`*:${id}`) || null;
 }
 const amountOf = (v) => (typeof v === 'object' && v ? Number(v.amount) : Number(v)) || 0;
 // سعر البيع: sale_price صالح فقط إن كان > 0 وأقل من السعر (سلة ترسل 0 حين لا تخفيض).
@@ -211,24 +208,24 @@ function newCartId() {
 function ownerCart(ident) {
   if (ident.account) {
     const a = ident.account;
-    if (!a.cartId || !db.carts[a.cartId]) {
+    if (!a.cartId || !simulationDb().carts[a.cartId]) {
       a.cartId = newCartId();
-      db.carts[a.cartId] = { id: a.cartId, owner: { account: a.id }, items: [], coupon: null, created: Date.now() };
+      simulationDb().carts[a.cartId] = { id: a.cartId, owner: { account: a.id }, items: [], coupon: null, created: Date.now() };
       save();
     }
-    return db.carts[a.cartId];
+    return simulationDb().carts[a.cartId];
   }
   if (!ident.session) fail(401, 'No visitor session');
   const s = ident.session;
-  if (!s.cartId || !db.carts[s.cartId]) {
+  if (!s.cartId || !simulationDb().carts[s.cartId]) {
     s.cartId = newCartId();
-    db.carts[s.cartId] = { id: s.cartId, owner: { session: ident.sid }, items: [], coupon: null, created: Date.now() };
+    simulationDb().carts[s.cartId] = { id: s.cartId, owner: { session: ident.sid }, items: [], coupon: null, created: Date.now() };
     save();
   }
-  return db.carts[s.cartId];
+  return simulationDb().carts[s.cartId];
 }
 function cartById(id, ident) {
-  const c = db.carts[String(id)];
+  const c = simulationDb().carts[String(id)];
   // سلة غير موجودة أو لغير صاحب الطلب ← 404 cart_not_found (SDK يعيد ضبط السلة ويطلب latest كما في سلة).
   const mine = c && ident && ((c.owner.account && ident.account && String(c.owner.account) === String(ident.account.id)) || (c.owner.session && c.owner.session === ident.sid));
   if (!c || (ident && !mine)) fail(404, 'Cart not available', { code: 'cart_not_found' });
@@ -331,7 +328,7 @@ async function addToCart(cart, productId, { quantity = 1, notes, options } = {},
 
 // ───────────────────────── الحسابات ─────────────────────────
 function findAccount({ phone, country_code, email }) {
-  return Object.values(db.accounts).find((a) => (email && a.email === email) || (phone && a.phone?.number === phone && (a.phone?.country || 'SA') === (country_code || 'SA')));
+  return Object.values(simulationDb().accounts).find((a) => (email && a.email === email) || (phone && a.phone?.number === phone && (a.phone?.country || 'SA') === (country_code || 'SA')));
 }
 function userPayload(a) {
   return {
@@ -350,14 +347,17 @@ function userPayload(a) {
     currency: 'SAR',
     is_notifiable: true,
     is_hidden_name: false,
-    pending_orders: (a.orders || []).filter((id) => db.orders[id]?.status?.slug === 'under_review').length,
+    pending_orders: (a.orders || []).filter((id) => simulationDb().orders[id]?.status?.slug === 'under_review').length,
     created_at: Math.floor((a.created || Date.now()) / 1000),
     preferences: {},
     social_accounts: [],
   };
 }
 /** قيمة user لـ store/settings (Salla.config.user) — نفس شكل رد المتجر للضيف لكن لعميل. */
-export function configUser(a, base = {}) {
+export function configUser(a, base = {}, storeId) {
+  return withSimulationStore(storeId, () => configUserHere(a, base));
+}
+function configUserHere(a, base) {
   const u = userPayload(a);
   return { ...base, id: u.id, type: 'user', email: u.email, mobile: u.mobile, first_name: u.first_name, last_name: u.last_name, avatar: u.avatar, language_code: base.language_code || u.language, currency_code: base.currency_code || 'SAR', country_code: u.country_code, is_notifiable: true, is_hidden_name: false, can_comment: true };
 }
@@ -372,7 +372,12 @@ function phoneFrom(body) {
 // ───────────────────────── الطلبات ─────────────────────────
 const money = (amount) => ({ amount: round2(amount), currency: 'SAR' });
 const orderDate = (ms) => ({ date: new Date(ms).toISOString().replace('T', ' ').slice(0, 19) + '.000000', timezone_type: 3, timezone: 'Asia/Riyadh' });
-export async function placeOrder(ident, { address = {}, payment = 'cod', lang = 'ar', origin = '' } = {}) {
+export function placeOrder(ident, options = {}) {
+  return withSimulationStore(ident.storeId, () => placeOrderHere({ ...ident,
+    account: ident.account ? simulationDb().accounts[ident.account.id] : null,
+    session: ident.sid ? simulationDb().sessions[ident.sid] : null }, options));
+}
+async function placeOrderHere(ident, { address = {}, payment = 'cod', lang = 'ar', origin = '' } = {}) {
   const a = ident.account;
   if (!a) fail(401, 'سجّل الدخول لإتمام الطلب (محاكاة)');
   const cart = ownerCart(ident);
@@ -383,7 +388,7 @@ export async function placeOrder(ident, { address = {}, payment = 'cod', lang = 
   if (!city || !street) fail(422, 'المدينة والعنوان مطلوبان');
   const view = await cartView(cart, lang);
   for (const l of view.items) if (!l.is_available) fail(422, `«${l.product_name}» غير متوفر بالكمية المطلوبة`);
-  const id = db.seq++;
+  const id = simulationDb().seq++;
   const now = Date.now();
   const order = {
     id,
@@ -432,7 +437,7 @@ export async function placeOrder(ident, { address = {}, payment = 'cod', lang = 
     instructions: lang === 'en' ? 'This is a local simulated order — nothing was sent to Salla.' : 'طلب محاكاة محلي — لم يُرسل شيء إلى سلة.',
     simulation: true,
   };
-  db.orders[id] = order;
+  simulationDb().orders[id] = order;
   a.orders = [id, ...(a.orders || [])].slice(0, 200);
   cart.items = [];
   cart.coupon = null;
@@ -560,15 +565,15 @@ route('GET', /^\/cart\/(\d+)\/status$/, async ({ m, ident, origin, lang }) => {
   const cart = cartById(m[1], ident);
   if (!ident.account) return ok({ active: true, next_step: { to: 'login' } });
   if (!cart.items.length) return ok({ active: true, next_step: { to: 'refresh' } });
-  return ok({ active: true, next_step: { to: 'checkout', url: `${origin}/__studio/checkout?cart=${cart.id}&lang=${lang}` } });
+  return ok({ active: true, next_step: { to: 'checkout', url: `${origin}/__studio/checkout?_store=${simulationStoreId()}&cart=${cart.id}&lang=${lang}` } });
 });
 function mergeGuestCart(ident, account) {
-  const guest = ident.session?.cartId ? db.carts[ident.session.cartId] : null;
+  const guest = ident.session?.cartId ? simulationDb().carts[ident.session.cartId] : null;
   if (!guest || guest.owner.account || !guest.items.length) return;
-  const current = account.cartId ? db.carts[account.cartId] : null;
+  const current = account.cartId ? simulationDb().carts[account.cartId] : null;
   if (!current || !current.items.length) {
     // الحساب بلا سلة فعلية: تنتقل ملكية سلة الضيف نفسها (يبقى المعرّف المخزَّن في SDK صالحًا).
-    if (current) delete db.carts[current.id];
+    if (current) delete simulationDb().carts[current.id];
     guest.owner = { account: account.id };
     account.cartId = guest.id;
     ident.session.cartId = null;
@@ -589,7 +594,7 @@ function mergeGuestCart(ident, account) {
 route('POST', /^\/cart\/(\d+)\/assign$/, async ({ m, ident, lang }) => {
   // دمج سلة الضيف في سلة الحساب بعد الدخول (assign?merge=1).
   if (!ident.account) fail(401, 'Unauthenticated');
-  const guest = db.carts[m[1]];
+  const guest = simulationDb().carts[m[1]];
   const mine = ownerCart(ident);
   if (guest && guest !== mine && !guest.owner.account) {
     // نفس قاعدة mergeGuestCart: البند نفسه = المنتج نفسه بالخيارات نفسها (لون/مقاس مختلف = بند مستقل).
@@ -639,8 +644,8 @@ route('POST', /^\/auth\/register$/, async ({ body, req, ident }) => {
   if (!phone && !email) fail(422, 'الجوال أو البريد مطلوب');
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(422, 'بريد غير صالح', { fields: { email: ['بريد غير صالح'] } });
   if (findAccount({ phone: phone?.number, country_code: phone?.country, email })) fail(409, 'يوجد حساب بهذه البيانات — سجّل الدخول');
-  const id = String(db.seq++);
-  const account = (db.accounts[id] = { id: Number(id), first_name: first, last_name: last, email, phone, language: 'ar', created: Date.now(), wishlist: [], orders: [], cartId: null });
+  const id = String(simulationDb().seq++);
+  const account = (simulationDb().accounts[id] = { id: Number(id), first_name: first, last_name: last, email, phone, language: 'ar', created: Date.now(), wishlist: [], orders: [], cartId: null });
   changed('account', { id });
   return authenticated(account, req, ident, phone ? 'mobile' : 'email');
 });
@@ -649,7 +654,7 @@ function authenticated(account, req, ident, type) {
   // دمج سلة الضيف في سلة الحساب فورًا (سلة تفعل ذلك بالجلسة)؛ ‏SDK يستدعي بعدها cart/{id}/assign
   // فيجد سلة الضيف فارغة — العملية متساوية الأثر.
   mergeGuestCart(ident, account);
-  return { ...ok({ case: 'authenticated', token, verification: { type }, user: userPayload(account) }), cookies: [tokenCookie(req, token)] };
+  return { ...ok({ case: 'authenticated', token, verification: { type }, user: userPayload(account) }), cookies: tokenCookie(req, token) };
 }
 route('GET', /^\/auth\/user$/, async ({ ident }) => {
   if (!ident.account) fail(401, 'Unauthenticated');
@@ -658,9 +663,9 @@ route('GET', /^\/auth\/user$/, async ({ ident }) => {
 route('POST', /^\/auth\/refresh$/, async ({ ident, req }) => {
   if (!ident.account) fail(401, 'Unauthenticated');
   const token = signToken(ident.account.id);
-  return { ...ok({ token }), cookies: [tokenCookie(req, token)] };
+  return { ...ok({ token }), cookies: tokenCookie(req, token) };
 });
-route('POST', /^\/auth\/logout$/, async ({ req }) => ({ ...ok({ message: 'logged out' }), cookies: [tokenCookie(req, null)] }));
+route('POST', /^\/auth\/logout$/, async ({ req }) => ({ ...ok({ message: 'logged out' }), cookies: tokenCookie(req, null) }));
 route('POST', /^\/profile\/(?:update|settings|contacts\/update)$/, async ({ ident, body }) => {
   if (!ident.account) fail(401, 'Unauthenticated');
   const a = ident.account;
@@ -715,20 +720,20 @@ route(
 // الطلبات
 route('GET', /^\/orders$/, async ({ ident }) => {
   if (!ident.account) fail(401, 'Unauthenticated');
-  const list = (ident.account.orders || []).map((id) => db.orders[id]).filter(Boolean).map(listItem);
+  const list = (ident.account.orders || []).map((id) => simulationDb().orders[id]).filter(Boolean).map(listItem);
   return ok(list, { cursor: { current: null, previous: null, next: null, count: list.length } });
 });
 route('GET', /^\/orders\/(\d+)$/, async ({ m, ident, req }) => {
   // كسلة: الزائر بلا توكن ← 400 token_not_provided أيًّا كان الطلب؛ طلب غير موجود أو لغيره ← 404.
   if (!ident.account) fail(400, 'token_not_provided');
-  const o = db.orders[m[1]];
+  const o = simulationDb().orders[m[1]];
   if (!o || Number(o.customer.id) !== Number(ident.account.id)) fail(404, 'الطلب غير موجود');
   // كسلة: `data` هو الطلب نفسه. ثيمات React ترسل `s-theme-type` فتأخذ شكل Order (actions/amounts…)،
   // وبدونه (findForComponents في المحرّك) يُعاد شكل Twig الذي تقرؤه مكوّنات Twilight.
   return ok(req.headers['s-theme-type'] ? o : twigOrder(o));
 });
 route('GET', /^\/checkout\/thank-you\/(\d+)$/, async ({ m, lang, ident }) => {
-  const o = db.orders[m[1]];
+  const o = simulationDb().orders[m[1]];
   if (!o) fail(410, 'Gone');
   const en = lang === 'en';
   return ok({
@@ -744,7 +749,7 @@ route('GET', /^\/orders\/([^/]+)\/pickup$/, async ({ ident }) => {
   fail(404, 'الطلب ليس استلامًا من الفرع (محاكاة)');
 });
 route('POST', /^\/orders\/cancel\/(\d+)$/, async ({ m, ident }) => {
-  const o = db.orders[m[1]];
+  const o = simulationDb().orders[m[1]];
   if (!o || !ident.account || Number(o.customer.id) !== Number(ident.account.id)) fail(404, 'الطلب غير موجود');
   o.status = { id: 2, name: 'ملغي (محاكاة)', slug: 'canceled', color: '#ef4444', icon: 'sicon-cancel' };
   o.actions = { ...o.actions, cancellable: false };
@@ -758,7 +763,10 @@ export const USER_SCOPED = /^\/(cart|carts|checkout|auth|profile|orders|reorder|
 /**
  * يحاول خدمة طلب Store API من المحاكاة. يعيد { status, body, headers } أو null إن لم يكن من اختصاصها.
  */
-export async function handleSimulation({ req, url, apiPath, lang, rawBody, origin }) {
+export function handleSimulation(ctx) {
+  return withSimulationStore(ctx.storeId, () => handleSimulationHere(ctx));
+}
+async function handleSimulationHere({ req, url, apiPath, lang, rawBody, origin }) {
   if (process.env.STUDIO_SIM_DISABLE === '1') return null;
   const r = routes.find((x) => x.method === req.method && x.re.test(apiPath) && (!x.when || x.when(url)));
   if (!r) return null;
@@ -780,36 +788,46 @@ export async function handleSimulation({ req, url, apiPath, lang, rawBody, origi
 
 /** هوية وحساب الطلب (للطبقات وصفحات المحاكاة). */
 export function identityOf(req, opts) {
-  return identify(req, opts);
+  return withSimulationStore(opts?.storeId, () => identify(req, opts));
 }
-export function accountFromRequest(req) {
-  return identify(req, { create: false }).account;
+export function accountFromRequest(req, storeId) {
+  return withSimulationStore(storeId, () => identify(req, { create: false }).account);
 }
-export async function cartForRequest(req, lang = 'ar') {
+export function cartForRequest(req, lang = 'ar', storeId) {
+  return withSimulationStore(storeId, () => cartForRequestHere(req, lang));
+}
+async function cartForRequestHere(req, lang) {
   const ident = identify(req, { create: false });
   if (!ident.account && !ident.session) return { ident, cart: null };
   return { ident, cart: await cartView(ownerCart(ident), lang) };
 }
 
 /** ملخص لحالة المحاكاة (تبويب البيانات في المحرر و/api-studio/sim). */
-export function simSummary() {
-  const accounts = Object.values(db.accounts);
+export function simSummary(storeId) {
+  return withSimulationStore(storeId, simSummaryHere);
+}
+function simSummaryHere() {
+  const accounts = Object.values(simulationDb().accounts);
   return {
-    file: path.relative(process.cwd(), FILE),
+    store_id: simulationStoreId(),
+    file: path.relative(process.cwd(), simulationFileForStore(simulationStoreId())),
     otp_code: OTP_CODE,
     coupons: Object.keys(COUPONS),
-    sessions: Object.keys(db.sessions).length,
-    carts: Object.values(db.carts).filter((c) => c.items.length).length,
+    sessions: Object.keys(simulationDb().sessions).length,
+    carts: Object.values(simulationDb().carts).filter((c) => c.items.length).length,
     accounts: accounts.map((a) => ({ id: a.id, name: `${a.first_name} ${a.last_name}`.trim(), phone: a.phone ? `${a.phone.code}${a.phone.number}` : null, email: a.email, wishlist: (a.wishlist || []).length, orders: (a.orders || []).length })),
-    orders: Object.keys(db.orders).length,
-    remembered_products: [...productMemory.keys()].filter((k) => k.startsWith('*:')).length,
+    orders: Object.keys(simulationDb().orders).length,
+    remembered_products: [...productMemory().keys()].filter((k) => k.startsWith('*:')).length,
   };
 }
-export function resetSimulation({ keepAccounts = false } = {}) {
-  const secret = db.secret;
-  const accounts = keepAccounts ? db.accounts : {};
+export function resetSimulation({ keepAccounts = false, storeId } = {}) {
+  return withSimulationStore(storeId, () => resetSimulationHere(keepAccounts));
+}
+function resetSimulationHere(keepAccounts) {
+  const secret = keepAccounts ? simulationDb().secret : emptySimulation().secret;
+  const accounts = keepAccounts ? simulationDb().accounts : {};
   if (keepAccounts) for (const a of Object.values(accounts)) Object.assign(a, { wishlist: [], orders: [], cartId: null });
-  db = { ...empty(), secret, accounts, seq: keepAccounts ? db.seq : 900000001 };
+  simulationEntry().db = { ...emptySimulation(), secret, accounts, seq: keepAccounts ? simulationDb().seq : 900000001 };
   changed('reset');
   return simSummary();
 }

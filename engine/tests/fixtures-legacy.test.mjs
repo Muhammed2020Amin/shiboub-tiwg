@@ -17,6 +17,8 @@ test('legacy fixtures serve mock as last resort; live fallback and scope isolati
   fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
   fs.mkdirSync(path.join(tmp, 'data', 'fixtures'), { recursive: true });
 
+  const config = await import(pathToFileURL(path.join(tmp, 'server', 'config.mjs')).href);
+  config.saveStudioConfig({ store_id: '222', mode: 'mock' });
   const fx = await import(pathToFileURL(path.join(tmp, 'server', 'store-api', 'fixtures.mjs')).href);
 
   // قديم بلا scope (كما في بيانات هذا الاستوديو) + حديث بنطاق محدد لنفس المسار.
@@ -41,6 +43,8 @@ test('legacy fixtures serve mock as last resort; live fallback and scope isolati
   assert.equal(mockHit.legacy, true);
   assert.equal(mockHit.approximate, true);
   assert.equal(mockHit.fixture.body.data, 'legacy');
+
+  assert.equal(fx.findFixture({ ...foreign, scope: '["333","USD","engine"]' }, { allowLegacy: true }), null, 'legacy owner cannot follow the newly selected store');
 
   // 2) live fallback (بلا allowLegacy): لا شيء — نطاق الطلب لا يطابق والقديم ممنوع.
   assert.equal(fx.findFixture(foreign), null, 'legacy fixtures must never satisfy live fallback');

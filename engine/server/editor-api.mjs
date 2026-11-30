@@ -39,7 +39,8 @@ import { ENGINE_HEADERS } from './store-api/upstream.mjs';
 import { storePages, compat, gallery, icons, storeInfo, storeMenus } from './editor-extras.mjs';
 
 const EDITOR_DIR = path.join(DEV_ROOT, 'editor');
-export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+import { UPLOADS_DIR, uploadsForStore, initializeStoreResources } from './store-resources.mjs';
+export { UPLOADS_DIR };
 const MAX_UPLOAD = 5 * 1024 * 1024;
 const IMAGE_TYPES = {
   '.png': 'image/png',
@@ -264,7 +265,7 @@ export async function handleEditorApi(req, res, url) {
       });
     }
 
-    const scopedRoutes = new Set(['/state', '/preview-state', '/discard', '/save', '/reset', '/export', '/import']);
+    const scopedRoutes = new Set(['/state', '/preview-state', '/discard', '/save', '/reset', '/export', '/import', '/upload', '/uploads', '/gallery']);
     const storeId = String(loadStudioConfig().storeId);
     const assertStore = () => {
       const expected = req.headers[STORE_HEADER] || url.searchParams.get('store_id');
@@ -335,20 +336,17 @@ export async function handleEditorApi(req, res, url) {
         // SEC-5: فحص بعد فك الكيانات (رُصد: `&#106;avascript:` كان يمرّ) — أي شك ⇒ رفض.
         return sendJson(res, 415, { error: 'SVG with scripts is not allowed' });
       }
-      await fs.promises.mkdir(UPLOADS_DIR, { recursive: true });
+      assertStore();
+      initializeStoreResources();
+      const directory = uploadsForStore(storeId);
+      await fs.promises.mkdir(directory, { recursive: true });
       const file = `${crypto.createHash('sha1').update(data).digest('hex').slice(0, 16)}${ext}`;
-      await fs.promises.writeFile(path.join(UPLOADS_DIR, file), data);
-      return sendJson(res, 200, { ok: true, url: `/__studio/uploads/${file}`, bytes: data.length });
+      await fs.promises.writeFile(path.join(directory, file), data);
+      return sendJson(res, 200, { ok: true, store_id: storeId, url: `/__studio/uploads/${storeId}/${file}`, bytes: data.length });
     }
 
     if (p === '/uploads' && req.method === 'GET') {
-      let files = [];
-      try {
-        files = (await fs.promises.readdir(UPLOADS_DIR)).filter((f) => IMAGE_TYPES[path.extname(f).toLowerCase()]);
-      } catch {
-        files = []; // المجلد غائب بعد — نفس سلوك existsSync السابق
-      }
-      return sendJson(res, 200, { files: files.map((f) => `/__studio/uploads/${f}`) });
+      return sendJson(res, 200, { store_id: storeId, files: gallery(storeId).filter((item) => item.url.startsWith('/__studio/uploads/')).map((item) => item.url) });
     }
 
     if (p === '/store-theme' && req.method === 'GET') {
@@ -389,7 +387,7 @@ export async function handleEditorApi(req, res, url) {
     if (p === '/store-info' && req.method === 'GET') {
       return sendJson(res, 200, await storeInfo(url.searchParams.get('lang') === 'en' ? 'en' : 'ar'));
     }
-    if (p === '/gallery' && req.method === 'GET') return sendJson(res, 200, { items: gallery(UPLOADS_DIR) });
+    if (p === '/gallery' && req.method === 'GET') return sendJson(res, 200, { store_id: storeId, items: gallery(storeId) });
     if (p === '/icons' && req.method === 'GET') return sendJson(res, 200, { icons: icons() });
     if (p === '/compat' && req.method === 'GET') return sendJson(res, 200, await compat());
 
@@ -412,7 +410,10 @@ export async function serveEditorStatic(req, res, url) {
     return true;
   }
   if (url.pathname.startsWith('/__studio/uploads/')) {
-    const file = path.join(UPLOADS_DIR, path.basename(url.pathname));
+    // Exact URL identity, not current selection: existing saved links must survive switching.
+    const match = /^\/__studio\/uploads\/(?:(\d{1,20})\/)?([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
+    if (!match || match[2] === '.' || match[2] === '..') { res.writeHead(404); res.end(); return true; }
+    const file = path.join(match[1] ? uploadsForStore(match[1]) : UPLOADS_DIR, match[2]);
     const type = IMAGE_TYPES[path.extname(file).toLowerCase()];
     let stat = null;
     try {

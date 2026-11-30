@@ -94,7 +94,7 @@ export function h(tag, attrs = {}, ...children) {
 }
 
 export async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
-  if (/^\/api-editor\/(state|preview-state|discard|save|reset|export|import)(?:[/?]|$)/.test(path) && ED.storeId)
+  if (ED.storeId && (/^\/api-editor\/(state|preview-state|discard|save|reset|export|import|upload|uploads|gallery)(?:[/?]|$)/.test(path) || /^\/api-studio\/sim(?:[/?]|$)/.test(path)))
     headers = { 'x-studio-store': ED.storeId, ...headers };
   const res = await fetch(path, {
     method,

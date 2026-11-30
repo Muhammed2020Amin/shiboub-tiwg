@@ -11,7 +11,10 @@ import { ENGINE_HEADERS } from './store-api/upstream.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { DEV_ROOT, THEME_ROOT, FIXTURES_DIR, INTERNAL_API_BASE } from './config.mjs';
+import { DEV_ROOT, THEME_ROOT, INTERNAL_API_BASE } from './config.mjs';
+import { allFixtures } from './store-api/fixtures.mjs';
+import { fixtureBelongsToStore, legacyUploadsForStore, uploadsForStore, UPLOADS_DIR } from './store-resources.mjs';
+import { stateStoreId } from './theme-state.mjs';
 import { getTwilightRaw, loadSaved } from './theme-state.mjs';
 
 const EDITOR_DIR = path.join(DEV_ROOT, 'editor');
@@ -152,42 +155,41 @@ export async function storeInfo(lang) {
 }
 
 // ───────────────────────── المعرض ─────────────────────────
-let galleryCache = { at: 0, items: null };
-export function gallery(uploadsDir) {
-  const items = [];
-  if (fs.existsSync(uploadsDir)) {
-    for (const f of fs.readdirSync(uploadsDir)) {
-      if (!IMAGE_EXT.test(f)) continue;
-      const st = fs.statSync(path.join(uploadsDir, f));
-      items.push({ url: `/__studio/uploads/${f}`, name: f, group: 'مرفوعات المحرر', size: st.size, at: st.mtimeMs });
-    }
-    items.sort((a, b) => b.at - a.at);
-  }
-  if (!galleryCache.items || Date.now() - galleryCache.at > 60_000) {
-    const seen = new Set();
-    const found = [];
-    const groupOf = (file) =>
-      /products/.test(file) ? 'صور المنتجات' : /component_list/.test(file) ? 'صور أقسام الرئيسية' : /brands/.test(file) ? 'الماركات' : /categories/.test(file) ? 'التصنيفات' : /blog/.test(file) ? 'المدونة' : 'المتجر';
-    const walk = (node, group) => {
-      if (typeof node === 'string') {
-        if (/^https?:\/\/[^\s"]+\.(png|jpe?g|webp|gif|svg|avif)(\?[^\s"]*)?$/i.test(node) && !seen.has(node) && !/\/(flags|payment|icons?)\//i.test(node)) {
-          seen.add(node);
-          found.push({ url: node, name: decodeURIComponent(node.split('/').pop().split('?')[0]), group });
-        }
-      } else if (Array.isArray(node)) node.forEach((v) => walk(v, group));
-      else if (node && typeof node === 'object') Object.values(node).forEach((v) => walk(v, group));
-    };
+export function gallery(storeId) {
+  const id = stateStoreId(storeId), items = [];
+  const addUpload = (file, url) => {
+    if (!IMAGE_EXT.test(file)) return;
     try {
-      for (const f of fs.readdirSync(FIXTURES_DIR)) {
-        if (!f.endsWith('.json') || found.length > 600) continue;
-        try {
-          walk(JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, f), 'utf8')).body, groupOf(f));
-        } catch {}
+      const st = fs.statSync(file);
+      if (st.isFile()) items.push({ url, name: path.basename(file), group: 'مرفوعات المحرر', size: st.size, at: st.mtimeMs });
+    } catch (err) { if (err.code !== 'ENOENT') throw err; }
+  };
+  const directory = uploadsForStore(id);
+  if (fs.existsSync(directory)) for (const name of fs.readdirSync(directory))
+    addUpload(path.join(directory, name), `/__studio/uploads/${id}/${encodeURIComponent(name)}`);
+  for (const name of legacyUploadsForStore(id)) addUpload(path.join(UPLOADS_DIR, name), `/__studio/uploads/${encodeURIComponent(name)}`);
+  items.sort((a, b) => b.at - a.at);
+  const seen = new Set(items.map((item) => item.url));
+  const walk = (node, group) => {
+    if (items.length >= 600) return;
+    if (typeof node === 'string') {
+      if (/^https?:\/\/[^\s"]+\.(png|jpe?g|webp|gif|svg|avif)(\?[^\s"]*)?$/i.test(node) && !seen.has(node) && !/\/(flags|payment|icons?)\//i.test(node)) {
+        let name = node.split('/').pop().split('?')[0];
+        try { name = decodeURIComponent(name); } catch {}
+        seen.add(node); items.push({ url: node, name, group });
       }
-    } catch {}
-    galleryCache = { at: Date.now(), items: found };
+    } else if (Array.isArray(node)) node.forEach((value) => walk(value, group));
+    else if (node && typeof node === 'object') Object.values(node).forEach((value) => walk(value, group));
+  };
+  // No global TTL cache: fixture index already lives in memory; a sync is visible immediately.
+  for (const fx of allFixtures()) {
+    if (fx.request?.method !== 'GET' || fx.status >= 400 || !fixtureBelongsToStore(fx, id, { allowLegacy: true })) continue;
+    const route = fx.request.path || '';
+    if (!/^\/(store\/settings|products|categories|brands|component\/list|menus|blog|pages)(?:\/|$)/.test(route)) continue;
+    const group = /products/.test(route) ? 'صور المنتجات' : /component\/list/.test(route) ? 'صور أقسام الرئيسية' : /brands/.test(route) ? 'الماركات' : /categories/.test(route) ? 'التصنيفات' : /blog/.test(route) ? 'المدونة' : 'المتجر';
+    walk(fx.body, group);
   }
-  return [...items, ...galleryCache.items];
+  return items;
 }
 
 // ───────────────────────── الأيقونات ─────────────────────────

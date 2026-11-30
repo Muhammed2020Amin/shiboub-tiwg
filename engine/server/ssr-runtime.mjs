@@ -3,7 +3,7 @@
 // وتمرّر له Request قياسيًا، ثم تبث الـ Response إلى Node دون تخزين.
 import { Readable } from 'node:stream';
 import { requestContext, draftIdFromRequest, draftInfo, savedMeta } from './theme-state.mjs';
-import { simIdFromCookie } from './store-api/simulation.mjs';
+import { simIdFromCookie, simulationAuthForPage } from './store-api/simulation.mjs';
 import { loadStudioConfig, abcPublicHost } from './config.mjs';
 
 const SERVER_ENTRY = 'virtual:tanstack-start-server-entry';
@@ -84,13 +84,13 @@ export function fixIntendedTo(location, origin) {
   return location.split(encodeURIComponent(`https://${host}`)).join(encodeURIComponent(`http://${host}`));
 }
 
-async function sendWebResponse(res, webRes, origin) {
+async function sendWebResponse(res, webRes, origin, localCookies = []) {
   const headers = {};
   webRes.headers.forEach((value, key) => {
     if (key === 'set-cookie') return;
     headers[key] = key === 'location' && origin ? fixIntendedTo(value, origin) : value;
   });
-  const cookies = webRes.headers.getSetCookie?.() || [];
+  const cookies = [...(webRes.headers.getSetCookie?.() || []), ...localCookies];
   if (cookies.length) headers['set-cookie'] = cookies;
   // صفحات SSR في وضع التطوير يجب ألا تُخزَّن أبدًا: بدون هذه الترويسة يلجأ المتصفح
   // للتخزين الاستدلالي، فيبقى الزائر (وإطار المحرر) على نسخة قديمة معطوبة حتى بعد
@@ -151,16 +151,18 @@ export function createSsrHandler(vite) {
     }
     const draftId = draftIdFromRequest(req, pageUrl);
     // كوكي تحديث الإعدادات مشتقٌّ من مراجعة الحالة: يُبطل كاش المحرك عند كل تعديل (انظر الأعلى).
-    const cookie = withDevRefreshCookie(req.headers.cookie, devRefreshToken(draftId, config));
+    const auth = config.mode === 'mock' && process.env.STUDIO_SIM_DISABLE !== '1'
+      ? simulationAuthForPage(req, config.storeId) : { cookie: req.headers.cookie, setCookies: [] };
+    const cookie = withDevRefreshCookie(auth.cookie, devRefreshToken(draftId, config));
     const webReq = toWebRequest(req, res, cookie);
     // هوية زائر المحاكاة (كوكي) وجلسة المزامنة (ترويسة من زاحف المزامنة الداخلي) تنتقلان كذلك.
-    const simId = simIdFromCookie(req.headers.cookie);
+    const simId = simIdFromCookie(req.headers.cookie, config.storeId);
     const syncToken = typeof req.headers['x-studio-sync'] === 'string' ? req.headers['x-studio-sync'] : null;
     try {
       const mod = await serverEnv.runner.import(SERVER_ENTRY);
       await requestContext.run({ storeId: config.storeId, draftId, simId, syncToken }, async () => {
         const webRes = await mod.default.fetch(webReq, workerEnv(), executionContext());
-        await sendWebResponse(res, webRes, publicOrigin(req));
+        await sendWebResponse(res, webRes, publicOrigin(req), auth.setCookies);
       });
     } catch (err) {
       if (webReq.signal.aborted) return res.end(); // العميل غادر — ليس خطأ SSR

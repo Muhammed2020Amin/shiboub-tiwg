@@ -346,7 +346,8 @@ function wireApi() {
       const config = await api('/api-studio/mode', { method: 'POST', body: { mode, ...(storeId ? { store_id: storeId } : {}) } });
       ED.status = { ...(ED.status || {}), store_id: config.storeId, mode: config.mode };
       invalidatePagesList();
-      invalidateStoreBlocks(); clearEntityCache(); ED.storeMenus = {}; ED.storeInfo = null; ED.gallery = null;
+      invalidateStoreBlocks(); clearEntityCache(); ED.storeMenus = {}; ED.storeInfo = null; ED.gallery = null; ED.sim = null;
+      $('#gallery-overlay').classList.add('hidden');
       await restoreStoreSession(config.storeId);
       await reloadStoreData();
       rerender('all');
@@ -544,7 +545,9 @@ export function connectEvents({ reloadSchema }) {
     paintLiveBadge();
   });
   es.addEventListener('sim-change', (e) => {
-    ED.sim = JSON.parse(e.data || '{}');
+    const sim = JSON.parse(e.data || '{}');
+    if (sim.store_id !== ED.storeId) return;
+    ED.sim = sim;
     if ($('[data-panel="states"]').classList.contains('is-active')) rerender('stats');
   });
 }

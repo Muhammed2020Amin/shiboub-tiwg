@@ -107,7 +107,7 @@ async function route(req, res, url) {
   const p = url.pathname;
   if (p === '/api-studio/status') {
     const cfg = loadStudioConfig();
-    const sim = simSummary(); // نداء واحد للحالة (كان يُستدعى مرتين في نفس الرد)
+    const sim = simSummary(cfg.storeId); // نداء واحد للحالة (كان يُستدعى مرتين في نفس الرد)
     return json(res, 200, {
       ok: true,
       mode: cfg.mode,
@@ -147,11 +147,20 @@ async function route(req, res, url) {
     }
   }
   // ── محاكاة الزائر (سلة/دخول/مفضلة/طلبات) ──
-  if (p === '/api-studio/sim' && req.method === 'GET') return json(res, 200, simSummary());
+  const simStoreId = loadStudioConfig().storeId;
+  const assertSimStore = (required = false) => {
+    const expected = req.headers['x-studio-store'];
+    if (required && !expected) throw Object.assign(new Error('Store context required: x-studio-store'), { statusCode: 428 });
+    if ((expected && expected !== simStoreId) || loadStudioConfig().storeId !== simStoreId)
+      throw Object.assign(new Error('Store context changed; reload the editor'), { statusCode: 409 });
+  };
+  if (p === '/api-studio/sim' && req.method === 'GET') { assertSimStore(); return json(res, 200, simSummary(simStoreId)); }
   if (p === '/api-studio/sim/reset' && req.method === 'POST') {
     if (!sameOrigin(req)) return json(res, 403, { error: 'cross-origin' });
+    assertSimStore(true);
     const body = await readStudioBody(req);
-    return json(res, 200, { ok: true, simulation: resetSimulation({ keepAccounts: !!body.keep_accounts }) });
+    assertSimStore(true);
+    return json(res, 200, { ok: true, simulation: resetSimulation({ storeId: simStoreId, keepAccounts: !!body.keep_accounts }) });
   }
   if (p === '/api-studio/requests') {
     const misses = url.searchParams.has('misses');

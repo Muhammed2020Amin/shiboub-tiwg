@@ -7,3 +7,7 @@ data/sync-status.json
 # تخصيصات كل متجر وسجل ترحيل الحالة — محلية، لا تُرفع
 data/stores/
 data/state-migration.json
+
+# Store media migration ownership (local state)
+data/resource-migration.json
+data/uploads/

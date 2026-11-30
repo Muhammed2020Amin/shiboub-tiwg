@@ -60,7 +60,9 @@ def main():
                     return target.evaluate('''async expr => { const m=await import('/editor/js/core.js'); return eval(expr); }''', expression)
 
                 def switch(store):
+                    page.bring_to_front()
                     page.click('#btn-api')
+                    page.wait_for_function("()=>!document.querySelector('#api-status').textContent.includes('جارٍ قراءة الاتصال')")
                     page.locator('#api-store-id').fill(store)
                     page.locator(f'input[name=api-mode][value="{selected["mode"]}"]').check()
                     page.click('#btn-api-save')
@@ -72,6 +74,7 @@ def main():
                     drafts[store] = ed(page, 'm.ED.draftId')
 
                 def color(value):
+                    page.bring_to_front()
                     page.evaluate('''async value => {const m=await import('/editor/js/core.js');
                       m.commit(s=>{s.color.primary=value;}); await m.flush();}''', value)
                     page.wait_for_function('''value => {
@@ -82,9 +85,12 @@ def main():
                 ready(page, store_a)
                 drafts[store_a] = ed(page, 'm.ED.draftId')
                 other_tab = context.new_page()
+                # Keep the stale editor real, but skip its unnecessary second storefront on small QA runners.
+                other_tab.route('**/*', lambda route: route.abort() if route.request.is_navigation_request() and route.request.frame.parent_frame else route.continue_())
                 other_tab.on('pageerror', lambda error: errors.append(str(error)[:300]))
                 other_tab.goto(base + '/editor/', wait_until='domcontentloaded', timeout=90000)
-                ready(other_tab, store_a)
+                other_tab.evaluate("async()=>{window.__QA_CORE__=await import('/editor/js/core.js');}")
+                other_tab.wait_for_function("id=>window.__QA_CORE__.ED.storeId===id && !!window.__QA_CORE__.ED.state", arg=store_a, timeout=60000)
                 color('#2468ac')
                 switch(store_b)
                 originals[store_b] = call('/api-editor/state')['saved']

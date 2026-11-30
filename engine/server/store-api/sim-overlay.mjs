@@ -14,8 +14,8 @@ export function simulationOverlay(ctx, status, body) {
   // الوضع الحي: نافذة الدخول الحقيقية (login.url = accounts.salla.com) والمستخدم كما تعيده سلة للتوكن.
   if (ctx.mode !== 'mock') return body;
   const data = { ...body.data };
-  data.login = { ...(data.login || {}), url: `${originFor(ctx.req)}${ACCOUNTS_PATH}`, mode: 'sessionless' };
-  const account = accountFromRequest(ctx.req);
-  if (account) data.user = configUser(account, data.user || {});
+  data.login = { ...(data.login || {}), url: `${originFor(ctx.req)}${ACCOUNTS_PATH}/${ctx.storeId}`, mode: 'sessionless' };
+  const account = accountFromRequest(ctx.req, ctx.storeId);
+  if (account) data.user = configUser(account, data.user || {}, ctx.storeId);
   return { ...body, data };
 }

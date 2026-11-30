@@ -203,7 +203,9 @@ function multilangRow(f, value, set, ctx, multiline) {
 // ───────────────────────── الصور: رفع + معرض ─────────────────────────
 export async function uploadImage(file) {
   if (file.size > 5 * 1024 * 1024) throw new Error('الحجم يتجاوز 5 م.ب — اختر صورة أصغر');
+  const storeId = ED.storeId;
   const r = await api(`/api-editor/upload?name=${encodeURIComponent(file.name)}`, { method: 'POST', raw: file });
+  if (ED.storeId !== storeId || r.store_id !== storeId) throw new Error('تغيّر المتجر أثناء الرفع؛ أعد اختيار الصورة');
   ED.gallery = null; // تظهر في المعرض فورًا
   return r;
 }
@@ -251,6 +253,7 @@ function imageObjectRow(f, v, set, ctx) {
 }
 
 export function openGallery(onPick) {
+  const storeId = ED.storeId;
   const ov = $('#gallery-overlay');
   const grid = $('#gal-grid');
   const search = $('#gal-search');
@@ -259,7 +262,7 @@ export function openGallery(onPick) {
     if (!items.length) { grid.innerHTML = '<p class="epanel__hint">لا نتائج مطابقة</p>'; return; }
     for (const it of items.slice(0, 300)) {
       const b = h('button', { type: 'button', class: 'gal-item', html: `<img src="${esc(it.url)}" loading="lazy" alt="${esc(it.name)}"><span class="gal-name" title="${esc(it.name)} — ${esc(it.group || '')}">${esc(it.name)}</span>` });
-      b.onclick = () => { onPick(it.url); ov.classList.add('hidden'); };
+      b.onclick = () => { if (ED.storeId !== storeId) return; onPick(it.url); ov.classList.add('hidden'); };
       b.querySelector('img').addEventListener('error', () => b.remove(), { once: true });
       grid.appendChild(b);
     }
@@ -275,8 +278,8 @@ export function openGallery(onPick) {
   setTimeout(() => search.focus(), 30);
   if (!ED.gallery) {
     grid.innerHTML = '<p class="epanel__hint">جارٍ تحميل المعرض…</p>';
-    api('/api-editor/gallery').then((r) => { ED.gallery = r.items || []; paintItems(ED.gallery); })
-      .catch(() => { grid.innerHTML = '<p class="epanel__hint">تعذر تحميل المعرض</p>'; });
+    api('/api-editor/gallery').then((r) => { if (ED.storeId !== storeId || r.store_id !== storeId) return; ED.gallery = r.items || []; paintItems(ED.gallery); })
+      .catch(() => { if (ED.storeId === storeId) grid.innerHTML = '<p class="epanel__hint">تعذر تحميل المعرض</p>'; });
   } else paintItems(ED.gallery);
 }
 
