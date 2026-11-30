@@ -89,33 +89,43 @@ async function readyRouter() {
 // ───────────── 3) التحديث في المكان ─────────────
 let refreshTimer = null;
 let refreshing = null;
+let pendingRefresh = null;
 function scheduleRefresh(reason) {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => void refresh(reason), 80);
 }
 async function refresh(reason) {
+  // لا نفقد التغيير الواصل أثناء جلب سابق: اجمع الطلبات إلى أحدث سبب،
+  // ثم أعد الجلب بعد انتهاء العملية الحالية. كل منتظر ينتظر تفريغ الصف كاملاً.
+  pendingRefresh = reason || 'update';
   if (refreshing) return refreshing;
-  const started = performance.now();
   refreshing = (async () => {
     try {
-      const router = await readyRouter();
-      const qc = router.options.context?.queryClient;
-      // store/settings و home/components يُحمّلان بـ ensureQueryData داخل beforeLoad/loader بلا مراقب.
-      // invalidateQueries يعلّمهما قديمين فقط و ensureQueryData يعيد النسخة القديمة، و refetchQueries
-      // يتخطاهما لأن الاستعلامات المُرطّبة من SSR بلا queryFn في المتصفح. لذا نزيلهما من الذاكرة
-      // فيجلبهما ensureQueryData من جديد (عبر shim الـ fetch ← x-studio-draft) عند router.invalidate.
-      // menus: قوائم الهيدر/الفوتر قد تأتي من طبقة المحرر (لوحة القوائم) — نفس معاملة store/home.
-      // أما ما له مراقب (useQuery) — مثل home/blocks لأقسام صفحات المنتج/التصنيف (PageBlocks تحمّلها في
-      // المتصفح فقط) — فإزالته تقطع المراقب عن الذاكرة فلا يُعاد جلبه أبدًا: يُبطل ويُعاد جلبه (المراقب يملك queryFn).
-      const shaped = (q) => ['store', 'home', 'menus'].includes(q.queryKey?.[0]);
-      const detached = (q) => shaped(q) && !(q.getObserversCount?.() > 0);
-      qc?.removeQueries?.({ predicate: detached });
-      await qc?.invalidateQueries?.({ predicate: (q) => !detached(q) });
-      await router.invalidate();
-      post({ kind: 'refreshed', reason, ms: Math.round(performance.now() - started), path: currentPath() });
-    } catch (err) {
-      console.warn('[studio] تعذّر التحديث؛ يمكن إعادة المحاولة من المحرر:', err);
-      post({ kind: 'refresh-error', reason, error: String(err?.message || err), path: currentPath() });
+      while (pendingRefresh !== null) {
+        const reason = pendingRefresh;
+        pendingRefresh = null;
+        const started = performance.now();
+        try {
+          const router = await readyRouter();
+          const qc = router.options.context?.queryClient;
+          // store/settings و home/components يُحمّلان بـ ensureQueryData داخل beforeLoad/loader بلا مراقب.
+          // invalidateQueries يعلّمهما قديمين فقط و ensureQueryData يعيد النسخة القديمة، و refetchQueries
+          // يتخطاهما لأن الاستعلامات المُرطّبة من SSR بلا queryFn في المتصفح. لذا نزيلهما من الذاكرة
+          // فيجلبهما ensureQueryData من جديد (عبر shim الـ fetch ← x-studio-draft) عند router.invalidate.
+          // menus: قوائم الهيدر/الفوتر قد تأتي من طبقة المحرر (لوحة القوائم) — نفس معاملة store/home.
+          // أما ما له مراقب (useQuery) — مثل home/blocks لأقسام صفحات المنتج/التصنيف (PageBlocks تحمّلها في
+          // المتصفح فقط) — فإزالته تقطع المراقب عن الذاكرة فلا يُعاد جلبه أبدًا: يُبطل ويُعاد جلبه (المراقب يملك queryFn).
+          const shaped = (q) => ['store', 'home', 'menus'].includes(q.queryKey?.[0]);
+          const detached = (q) => shaped(q) && !(q.getObserversCount?.() > 0);
+          qc?.removeQueries?.({ predicate: detached });
+          await qc?.invalidateQueries?.({ predicate: (q) => !detached(q) });
+          await router.invalidate();
+          post({ kind: 'refreshed', reason, ms: Math.round(performance.now() - started), path: currentPath() });
+        } catch (err) {
+          console.warn('[studio] تعذّر التحديث؛ يمكن إعادة المحاولة من المحرر:', err);
+          post({ kind: 'refresh-error', reason, error: String(err?.message || err), path: currentPath() });
+        }
+      }
     } finally {
       refreshing = null;
     }
