@@ -1,42 +1,15 @@
 // طبقات تُطبَّق على كل رد من الـ Store API المحلي (mock أو live) قبل إرساله:
-//  1) جسر الروابط: روابط المتجر الحقيقي (demostore.salla.sa/<lang>/<username>/…) ← مسارات محلية.
+//  1) جسر الروابط: روابط المتجر المحدد ديناميكيًا ← مسارات محلية.
 //  2) store/settings: الوضع المحلي ← SDK المتصفح إلى الـ API المحلي (store.api)؛ الحي ← api.salla.dev كالرسمي.
 // لاحقًا: إعدادات الثيم + المسودات (المحرر) + المحاكاة (سلة/دخول/مفضلة).
 import { API_PREFIX, INTERNAL_ORIGIN, PORT, UPSTREAM_API_BASE } from '../config.mjs';
 import { publicOrigin } from '../ssr-runtime.mjs';
+import { storefronts, bridgeStorefrontLinks } from './storefront-links.mjs';
 
 const overlayHooks = [];
 /** تسجيل طبقة إضافية: fn(ctx, status, body) => body */
 export function registerOverlay(fn) {
   overlayHooks.push(fn);
-}
-
-// https://demostore.salla.sa/ar/dev-xxxx/slug/p123  →  /ar/slug/p123
-// مضيف المتجر فقط (لا cdn.salla.sa ولا غيره)، ولا روابط ملفات (صور/خطوط).
-const STORE_LINK = /^https?:\/\/demostore\.salla\.sa(?:\/(ar|en))?(?:\/dev-[a-z0-9]+)?(\/[^"\s]*)?$/i;
-const FILE_EXT = /\.(?:jpe?g|png|gif|webp|avif|svg|ico|css|js|json|woff2?|ttf|mp4|webm|pdf)(?:[?#]|$)/i;
-
-function localizeLink(value) {
-  const m = STORE_LINK.exec(value);
-  if (!m || FILE_EXT.test(value)) return value;
-  const lang = m[1] ? `/${m[1]}` : '';
-  const rest = m[2] && m[2] !== '/' ? m[2] : '';
-  return `${lang}${rest}` || '/';
-}
-
-const LINK_KEYS = new Set(['url', 'link', 'href', 'redirect_url', 'store_url', 'base_url']);
-// وأي مفتاح ينتهي بـ _url/_link (مثل display_all_url في عناصر الرئيسية).
-const isLinkKey = (k) => !!k && (LINK_KEYS.has(k) || /_(url|link)$/.test(k));
-
-function bridgeLinks(node, key) {
-  if (typeof node === 'string') return isLinkKey(key) ? localizeLink(node) : node;
-  if (Array.isArray(node)) return node.map((v) => bridgeLinks(v, key));
-  if (node && typeof node === 'object') {
-    const out = {};
-    for (const [k, v] of Object.entries(node)) out[k] = bridgeLinks(v, k);
-    return out;
-  }
-  return node;
 }
 
 // fetch في Node (undici) يرسل sec-fetch-mode تلقائيًا، فالتمييز يكون بالمضيف فقط.
@@ -75,8 +48,15 @@ function settingsOverlay(ctx, body) {
 
 export function applyOverlays(ctx, status, body) {
   if (!body || typeof body !== 'object') return body;
-  let out = bridgeLinks(body);
+  // Capture settings before store.url is rewritten to the Studio origin.
+  const identity = ctx.storefront || storefronts.remember(ctx, status, body) || storefronts.get(ctx);
+  let out = bridgeStorefrontLinks(body, identity);
   out = settingsOverlay(ctx, out);
+  if (identity && /^\/store\/settings\/?$/.test(ctx.apiPath) && out?.data?.store) {
+    // Public identity for the Studio-only anchor bridge (e.g. links injected by app snippets).
+    out = { ...out, data: { ...out.data, store: { ...out.data.store, __studio_storefront: identity } } };
+  }
   for (const fn of overlayHooks) out = fn(ctx, status, out) ?? out;
-  return out;
+  // Editor-owned saved/draft layouts may also contain original store links.
+  return bridgeStorefrontLinks(out, identity);
 }

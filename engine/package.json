@@ -13,6 +13,7 @@
     "check:runtime": "python3 scripts/runtime-check.py",
     "check:settings": "python3 scripts/settings-sync-check.py",
     "check:login": "python3 scripts/login-readiness-check.py",
+    "check:navigation": "python3 scripts/product-navigation-check.py",
     "editor:css": "tailwindcss -i editor/editor.src.css -o editor/editor.css --minify",
     "editor:css:watch": "tailwindcss -i editor/editor.src.css -o editor/editor.css --watch",
     "start:record": "STUDIO_DATA_MODE=record node studio.mjs",

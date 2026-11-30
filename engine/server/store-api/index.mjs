@@ -18,7 +18,8 @@
 import { API_PREFIX, PORT, loadStudioConfig } from '../config.mjs';
 import { findFixture, findSideFixture, normalizeQuery, saveFixture } from './fixtures.mjs';
 import { applyOverlays, originFor } from './overlays.mjs';
-import { fetchUpstream, UpstreamUnavailable, responseShape } from './upstream.mjs';
+import { fetchUpstream, UpstreamUnavailable, responseShape, ENGINE_HEADERS } from './upstream.mjs';
+import { storefronts, hasStorefrontLinks } from './storefront-links.mjs';
 import { handleSimulation, rememberProducts, USER_SCOPED } from './simulation.mjs';
 import { isSyncRequest, noteSynced } from '../live-sync.mjs';
 
@@ -149,7 +150,7 @@ export async function handleStoreApi(req, res, url) {
   const shape = responseShape(req.headers);
   const scope = JSON.stringify([storeId, req.headers.currency || '', req.headers['s-scope-type'] || '', req.headers['s-scope-id'] || '', req.headers['s-scope-allocation-id'] || '', req.headers['s-version-id'] || '', shape]);
   const fxReq = { method: req.method, path: apiPath, query: normalizeQuery(url.searchParams), lang, scope };
-  const ctx = { req, url, apiPath, lang, mode };
+  const ctx = { req, url, apiPath, lang, mode, storeId };
   const syncing = isSyncRequest(req);
   // حقيقي = live/record: لا محاكاة ولا حجب، وكيل شفاف (طلب المزامنة يبقى قراءة عامة بلا توكن).
   const real = mode !== 'mock' && !syncing;
@@ -286,6 +287,23 @@ export async function handleStoreApi(req, res, url) {
       });
       return res.end(upstreamRaw.raw || undefined);
     }
+    // Products can be requested before the first page/settings request. Discover the selected
+    // store's hostname once (deduplicated), not from arbitrary product/external URLs.
+    ctx.storefront = storefronts.remember(ctx, status, body) || storefronts.get(ctx);
+    if (!ctx.storefront && hasStorefrontLinks(body)) ctx.storefront = await storefronts.resolve(ctx, status, body, async () => {
+      const settingsReq = { ...fxReq, method: 'GET', path: '/store/settings',
+        query: normalizeQuery(new URLSearchParams('include[]=store')) };
+      const local = () => findFixture(settingsReq, { allowLegacy: mode === 'mock' })?.fixture;
+      if (mode === 'mock') return local();
+      try {
+        return await fetchUpstream({ method: 'GET', apiPath: '/store/settings',
+          search: '?include%5B%5D=store', storeId,
+          reqHeaders: { ...ENGINE_HEADERS, lang }, transparent: false });
+      } catch (error) {
+        if (!(error instanceof UpstreamUnavailable)) throw error;
+        return local();
+      }
+    });
     body = applyOverlays(ctx, status, body);
   } catch (err) {
     status = err.statusCode && err.statusCode < 500 ? err.statusCode : 502;

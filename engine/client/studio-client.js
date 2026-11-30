@@ -7,6 +7,13 @@
 //     (queryClient.invalidateQueries + router.invalidate) بلا إعادة تحميل.
 //  4) جسر المحرر (postMessage): إبلاغ المسار الحالي، التمرير لعنصر في الرئيسية، التحديث عند الطلب.
 import { installStudioTransport } from '/__studio/client/transport.js';
+import { installStudioNavigation } from '/__studio/client/navigation.js';
+
+installStudioNavigation({ getIdentity: () => {
+  const config = window.salla?.config;
+  const identity = config?.get?.('store.__studio_storefront');
+  return identity && String(config.get('store.id')) === identity.storeId ? identity : null;
+} });
 
 const ORIGIN = location.origin;
 let runtime = { mode: 'mock' };

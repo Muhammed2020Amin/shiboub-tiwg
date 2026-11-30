@@ -23,6 +23,8 @@ test('isolated real server modules: draft, authority, persistence, cache and fix
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-regression-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   fs.cpSync(path.join(engine, 'server'), path.join(tmp, 'server'), { recursive: true });
+  // Server URL normalization and the browser anchor adapter share this pure policy.
+  fs.cpSync(path.join(engine, 'client'), path.join(tmp, 'client'), { recursive: true });
   fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
   const stub = `export const ENGINE_HEADERS={};
 export const responseShape=(h)=>h['s-theme-type']==='react'?'engine':'sdk';
