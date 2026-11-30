@@ -2,7 +2,6 @@
 // فحص دخان لكل مسارات الثيم عبر الاستوديو: الحالة، الحجم، الزمن، وطلبات Store API الفاشلة.
 // بوضع record يملأ data/fixtures بكل ما يطلبه المحرك فعليًا.
 //   node scripts/crawl.mjs [--base=http://127.0.0.1:5180] [--only=cart,product] [--lang=ar]
-import { themeRoutes } from '../server/routes-list.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
@@ -15,7 +14,14 @@ const BASE = args.base || 'http://127.0.0.1:5180';
 const HOST = args.host || 'studio.preview.test';
 const L = args.lang || 'ar';
 
-const ROUTES = themeRoutes(L);
+// Resolve on the running server: its editor-selected store/mode is the only source of truth.
+const discovery = await fetch(`${BASE}/api-editor/pages?lang=${encodeURIComponent(L)}`);
+if (!discovery.ok) throw new Error(`Preview discovery failed: HTTP ${discovery.status}`);
+const plan = await discovery.json();
+if (!Array.isArray(plan.routes)) throw new Error('Missing dynamic preview route plan');
+const ROUTES = plan.routes;
+console.log(`Selected store: ${plan.store_id} · ${plan.mode} · ${plan.lang}`);
+for (const item of plan.skipped || []) console.log(`SKIP ${item.type}: ${item.reason}`);
 
 const only = args.only ? new Set(args.only.split(',')) : null;
 const rows = [];

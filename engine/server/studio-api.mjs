@@ -6,7 +6,7 @@ import { requestLog, clearLiveCache, liveCacheStats } from './store-api/index.mj
 import { allFixtures, reloadFixtures } from './store-api/fixtures.mjs';
 import { upstreamHealth } from './store-api/upstream.mjs';
 import { simSummary, resetSimulation } from './store-api/simulation.mjs';
-import { diagnose, startSync, syncStatus, restore, listBackups } from './live-sync.mjs';
+import { assertSyncIdle, diagnose, startSync, syncStatus, restore, listBackups } from './live-sync.mjs';
 import { assertMutationAllowed, hostAllowed, readJsonBody, broadcast } from './editor-api.mjs';
 
 const json = (res, status, body) => {
@@ -169,6 +169,7 @@ async function route(req, res, url) {
     const body = await readStudioBody(req);
     if (body.mode && !DATA_MODES.includes(body.mode)) return json(res, 400, { error: `mode ∈ ${DATA_MODES}` });
     if (body.store_id != null && !/^\d+$/.test(String(body.store_id))) return json(res, 400, { error: 'store_id رقمي' });
+    assertSyncIdle();
     saveStudioConfig({ ...(body.mode && { mode: body.mode }), ...(body.store_id && { store_id: String(body.store_id) }) });
     reloadFixtures();
     clearLiveCache();

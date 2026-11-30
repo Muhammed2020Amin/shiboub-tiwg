@@ -35,12 +35,19 @@ function wireTabs() {
 // ───────────────────────── الصفحات ─────────────────────────
 // قائمة الصفحات فارغة = فشل جلبها عند الإقلاع (كان الخطأ يُبتلع فتبقى القائمة فارغة طوال الجلسة)
 // أو فُتحت قبل اكتماله — نعيد المحاولة عند الفتح مع رسالة تحميل/خطأ وزر إعادة.
-let pagesLoading = null;
-function loadPagesList() {
-  pagesLoading ||= api('/api-editor/pages')
-    .then((r) => { ED.pages = r.groups || []; })
-    .finally(() => { pagesLoading = null; });
-  return pagesLoading;
+let pagesLoading = null, pagesGeneration = 0;
+function invalidatePagesList() { ED.pages = []; pagesGeneration++; pagesLoading = null; }
+function loadPagesList({ fresh = false } = {}) {
+  if (pagesLoading) return pagesLoading;
+  const generation = pagesGeneration, lang = ED.lang, storeId = ED.status?.store_id;
+  const task = api(`/api-editor/pages?lang=${encodeURIComponent(lang)}${fresh ? '&fresh=1' : ''}`)
+    .then((r) => {
+      if (generation !== pagesGeneration || lang !== ED.lang || (storeId && String(r.store_id) !== String(storeId))) return;
+      ED.pages = r.groups || [];
+    })
+    .finally(() => { if (pagesLoading === task) pagesLoading = null; });
+  pagesLoading = task;
+  return task;
 }
 function renderPagesMenu() {
   const menu = $('#pages-dd-menu');
@@ -60,10 +67,16 @@ function renderPagesMenu() {
     <div class="pdd-group">
       <div class="pdd-group__title">${esc(g.title)}</div>
       <div class="pdd-group__items">
-        ${g.pages.map((p) => `<button class="pdd-item ${p.key === ED.page ? 'is-active' : ''}" data-page="${esc(p.key)}" role="menuitem"><span>${esc(p.label)}</span>${p.hooks?.length ? '<i class="sicon-layout-grid-rearrange pdd-hooks" title="تدعم أقسامًا مضافة" aria-hidden="true"></i>' : ''}</button>`).join('')}
+        ${g.pages.map((p) => `<button class="pdd-item ${p.key === ED.page ? 'is-active' : ''}" data-page="${esc(p.key)}" role="menuitem" ${p.disabled ? `aria-disabled="true" title="${esc(p.reason)}"` : ''}><span>${esc(p.label)}${p.disabled ? ' <small style="opacity:.65">— غير متاحة</small>' : ''}</span>${p.hooks?.length ? '<i class="sicon-layout-grid-rearrange pdd-hooks" title="تدعم أقسامًا مضافة" aria-hidden="true"></i>' : ''}</button>`).join('')}
       </div>
     </div>`).join('');
   menu.querySelectorAll('.pdd-item').forEach((el) => { el.onclick = () => { navigateTo(el.dataset.page); closeMenu(); }; });
+  menu.append(h('button', { type: 'button', class: 'pdd-item', onclick: (event) => {
+    event.stopPropagation();
+    invalidatePagesList();
+    loadPagesList({ fresh: true }).catch(() => {});
+    renderPagesMenu();
+  } }, h('span', {}, 'تحديث بيانات الصفحات')));
 }
 function openMenu(focusFirst = false) {
   const menu = $('#pages-dd-menu');
@@ -83,12 +96,15 @@ function closeMenu(returnFocus = false) {
   $('#pages-dd-btn').setAttribute('aria-expanded', 'false');
 }
 export async function navigateTo(key) {
+  const pm = pageMeta(key);
+  const target = pageUrl(key);
+  if (!target || pm?.disabled) { toast(pm?.reason || 'لا توجد عينة متاحة لهذه الصفحة', 'warn'); return; }
   if (sidebar.view === 'catalog') closePicker();
   sidebarPage('root');
   $('#status-message').textContent = `جارٍ تحميل: ${pageLabel(key)}`;
   ED.pendingPage = key; // الصفحة التي اختارها المستخدم (لحسم الصفحات المتكافئة بعد تحويلات المحرك)
   await flush();
-  loadFrame(pageUrl(key));
+  loadFrame(target);
 }
 function wirePages() {
   const btn = $('#pages-dd-btn');
@@ -125,7 +141,7 @@ function onFrameLocation(rawPath, dark) {
   // (كان (\/|$) فيُقرأ أي مسار إنجليزي باستعلام عربيًا وتنقلب لغة المحرر بصمت)
   const lang = /^\/en(?=[/?#]|$)/.test(path) ? 'en' : 'ar';
   const langChanged = lang !== ED.lang;
-  if (langChanged) { ED.lang = lang; paintLangRadios(); }
+  if (langChanged) { ED.lang = lang; paintLangRadios(); invalidatePagesList(); loadPagesList().catch(() => {}); }
   let { key, id } = detectPage(path);
   // «كل المنتجات» = /products ← يحوّله المحرك إلى ?source=latest؛ نبقي اختيار المستخدم بدل قفز التسمية
   if (key === 'latest' && (ED.pendingPage === 'products' || (!ED.pendingPage && ED.page === 'products'))) key = 'products';
@@ -137,7 +153,7 @@ function onFrameLocation(rawPath, dark) {
     ED.entityName = null;
     const pm = pageMeta(key);
     const ek = id && pm?.scope ? `${pm.scope}:${id}` : null;
-    ED.layoutScope = ek && pm.hooks.some((x) => ED.state.hooks?.[x.name]?.entities?.[ek]) ? 'entity' : 'type';
+    ED.layoutScope = ek && pm.hooks?.some((x) => ED.state.hooks?.[x.name]?.entities?.[ek]) ? 'entity' : 'type';
   }
   $('#pages-dd-label').textContent = key === 'other' ? 'صفحة أخرى' : pageLabel(key);
   $('#status-page').textContent = key;
@@ -150,6 +166,8 @@ function onFrameLocation(rawPath, dark) {
 export async function setLang(lang) {
   if (lang === ED.lang) return;
   ED.lang = lang;
+  invalidatePagesList();
+  loadPagesList().catch(() => {});
   paintLangRadios();
   await flush();
   const target = ED.path.replace(/^\/(ar|en)(?=[/?#]|$)/, `/${lang}`);
@@ -166,9 +184,11 @@ function paintDarkBtn(dark) {
   b.classList.toggle('is-active', dark);
   b.querySelector('i').className = dark ? 'sicon-sun' : 'sicon-moon';
 }
+let applyingApiConfig = false;
 function wireFrameMessages() {
   window.addEventListener('message', (event) => {
     if (event.origin !== location.origin || event.source !== frame().contentWindow || event.data?.type !== MSG) return;
+    if (applyingApiConfig) return; // Ignore late messages from the previous store's document.
     const m = event.data.message || {};
     if (m.kind === 'location' || m.kind === 'ready') {
       onFrameLocation(m.path, m.dark);
@@ -295,25 +315,48 @@ async function openApi() {
     paintLiveBadge();
   } catch (err) { setApiStatus('تعذر قراءة الاتصال: ' + err.message, 'err'); }
 }
-function closeApi() { $('#api-overlay').classList.add('hidden'); $('#btn-api').setAttribute('aria-pressed', 'false'); }
+function closeApi() { if (applyingApiConfig) return; $('#api-overlay').classList.add('hidden'); $('#btn-api').setAttribute('aria-pressed', 'false'); }
 function wireApi() {
   $('#live-badge').onclick = startSync;
   $('#btn-api').onclick = openApi;
   $('#api-close').onclick = closeApi;
   $('#api-overlay').onclick = (e) => { if (e.target === $('#api-overlay')) closeApi(); };
   $('#btn-api-save').onclick = async () => {
+    if (applyingApiConfig) return;
     const mode = $('input[name="api-mode"]:checked')?.value || 'mock';
     const storeId = $('#api-store-id').value.trim();
     if (storeId && !/^\d{3,20}$/.test(storeId)) { setApiStatus('معرّف المتجر أرقام فقط', 'err'); return; }
+    const previousKey = ED.page;
+    applyingApiConfig = true;
+    $('#btn-api-save').disabled = true;
+    $('#api-close').disabled = true;
     setApiStatus('جارٍ الحفظ والتطبيق…');
+    let suspended = false;
     try {
-      await api('/api-studio/mode', { method: 'POST', body: { mode, ...(storeId ? { store_id: storeId } : {}) } });
+      await flush();
+      // Stop the old storefront before changing its API context. No old-ID reload in the new store.
+      await new Promise((resolve) => {
+        frame().addEventListener('load', resolve, { once: true });
+        frame().src = 'about:blank';
+      });
+      suspended = true;
+      const config = await api('/api-studio/mode', { method: 'POST', body: { mode, ...(storeId ? { store_id: storeId } : {}) } });
+      ED.status = { ...(ED.status || {}), store_id: config.storeId, mode: config.mode };
+      invalidatePagesList();
       invalidateStoreBlocks(); clearEntityCache(); ED.storeMenus = {}; ED.storeInfo = null; ED.gallery = null;
       await reloadStoreData();
       await openApi();
-      loadFrame(ED.path);
+      // The old entity ID belongs to the previous store; resolve the same page type anew.
+      loadFrame(pageUrl(previousKey) || `/${ED.lang}`);
       toast(`الوضع الآن: ${MODE_LABEL[mode]}`, 'success');
-    } catch (err) { setApiStatus('فشل الحفظ: ' + err.message, 'err'); }
+    } catch (err) {
+      if (suspended) loadFrame(`/${ED.lang}`);
+      setApiStatus('فشل الحفظ: ' + err.message, 'err');
+    } finally {
+      applyingApiConfig = false;
+      $('#btn-api-save').disabled = false;
+      $('#api-close').disabled = false;
+    }
   };
   $('#btn-api-test').onclick = async () => {
     const b = $('#btn-api-test'); b.disabled = true;
@@ -415,6 +458,7 @@ export async function reloadStoreData() {
   const [storeTheme, info] = await Promise.all([
     api(`/api-editor/store-theme?lang=${ED.lang}`).catch(() => ED.storeTheme),
     api(`/api-editor/store-info?lang=${ED.lang}`).catch(() => null),
+    loadPagesList().catch(() => {}),
   ]);
   ED.storeTheme = storeTheme || ED.storeTheme;
   ED.storeInfo = info;
@@ -472,7 +516,7 @@ export function connectEvents({ reloadSchema }) {
     if (!$('#api-overlay').classList.contains('hidden')) paintApiSync();
     if (was === 'running' && p.state !== 'running') {
       toast(p.state === 'done' ? `اكتملت المزامنة — حُفظ ${p.saved} رد` : `المزامنة: ${p.reason || p.state}`, p.state === 'done' ? 'success' : 'error');
-      invalidateStoreBlocks(); clearEntityCache(); ED.storeMenus = {}; ED.gallery = null;
+      invalidateStoreBlocks(); clearEntityCache(); ED.storeMenus = {}; ED.gallery = null; invalidatePagesList();
       refreshStatus(); reloadStoreData();
       loadFrame(ED.path);
     }

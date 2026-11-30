@@ -35,7 +35,7 @@ import {
   validateState,
 } from './theme-state.mjs';
 import { ENGINE_HEADERS } from './store-api/upstream.mjs';
-import { PAGE_GROUPS, compat, gallery, icons, storeInfo, storeMenus } from './editor-extras.mjs';
+import { storePages, compat, gallery, icons, storeInfo, storeMenus } from './editor-extras.mjs';
 
 const EDITOR_DIR = path.join(DEV_ROOT, 'editor');
 export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
@@ -362,7 +362,7 @@ export async function handleEditorApi(req, res, url) {
       return sendJson(res, r.ok ? 200 : r.status, { blocks: Array.isArray(json.data) ? json.data : [] });
     }
 
-    if (p === '/pages' && req.method === 'GET') return sendJson(res, 200, { groups: PAGE_GROUPS });
+    if (p === '/pages' && req.method === 'GET') return sendJson(res, 200, await storePages(url.searchParams.get('lang') || 'ar', { fresh: url.searchParams.get('fresh') === '1' }));
     if (p === '/store-menus' && req.method === 'GET') {
       return sendJson(res, 200, await storeMenus(url.searchParams.get('lang') === 'en' ? 'en' : 'ar'));
     }

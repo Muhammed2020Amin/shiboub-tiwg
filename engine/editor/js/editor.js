@@ -55,7 +55,7 @@ async function boot() {
       api(`/api-editor/store-theme?lang=${ED.lang}`),
       api('/api-studio/status').catch(() => ({})),
       // فشلها لا يوقف المحرر؛ قائمة الصفحات تعيد المحاولة عند فتحها (chrome.js → loadPagesList)
-      api('/api-editor/pages').catch((err) => { console.warn('[editor] pages:', err.message); return { groups: [] }; }),
+      api(`/api-editor/pages?lang=${ED.lang}`).catch((err) => { console.warn('[editor] pages:', err.message); return { groups: [] }; }),
     ]);
     ED.saved = state.saved;
     ED.savedJson = JSON.stringify(state.saved);

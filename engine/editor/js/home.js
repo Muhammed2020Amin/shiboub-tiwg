@@ -7,9 +7,10 @@
 //     يحوّلها بصمت إلى تخطيط محلي (enabled=true) — وزر «الرجوع لعناصر المتجر» يعيد layout=null.
 //   • الصفحات الأخرى: hooks[hook] = { all: [...], entities: { 'product_id:123': [...] } } — الأساس من
 //     component/list?hooks=X&product_id=Y الخام (عادةً فارغ: لا أقسام مضافة في المتجر).
-import { $, h, esc, ED, toast, commit, clone, isPlain, randomId, tr, stripHtml, api, postToFrame, rerender, renderers, localPath, loadFrame, flush, save } from './core.js';
+import { $, h, esc, ED, toast, commit, clone, isPlain, randomId, tr, stripHtml, api, postToFrame, rerender, renderers, loadFrame, flush, save } from './core.js';
+import { entityPreviewPath, catalogPreviewId } from '/__studio/client/page-paths.js';
 import { confirmDialog } from './dialogs.js';
-import { renderFields, componentNotes, loadEntities, entityId } from './fields.js';
+import { renderFields, componentNotes, loadEntities } from './fields.js';
 import { sidebar, sidebarPage, onSidebarRoot } from './sidebar.js';
 import { makeSortable } from './sortable.js';
 
@@ -148,12 +149,10 @@ export function detectPage(path) {
 export function pageUrl(key, id) {
   const pm = pageMeta(key);
   if (!pm) return `/${ED.lang}`;
-  let path = pm.path === '/' ? '' : pm.path;
-  if (id && pm.idPattern) {
-    // نفس قالب المسار مع معرّف العنصر المختار — slug الأصلي لا يهم (المسار يُحلّ بالمعرّف)
-    path = path.replace(/(\/p|\/c|\/page-)(\d+)/, `$1${id}`);
-  }
-  return `/${ED.lang}${path}`;
+  if (pm.disabled || !pm.path) return null;
+  const path = id ? entityPreviewPath(key, id) : pm.path;
+  if (!path) return null;
+  return `/${ED.lang}${path === '/' ? '' : path}`;
 }
 
 // ───────────────────────── الأهداف (رئيسية / موضع صفحة) ─────────────────────────
@@ -221,7 +220,7 @@ async function loadStoreBlocks(t) {
     rerender('home');
   }
 }
-export const invalidateStoreBlocks = () => { ED.storeBlocks = {}; };
+export const invalidateStoreBlocks = () => { ED.storeBlocks = {}; entitySelectKey = ''; };
 
 /** تعديل قائمة الهدف — يحوّل كتل المتجر/الأساس إلى تخطيط محلي عند أول تعديل (بصمت). */
 function mutateList(t, fn, { key = null, render = ['home'] } = {}) {
@@ -374,22 +373,23 @@ function renderPageStructure() {
 let entitySelectKey = '';
 async function fillEntitySelect(pm) {
   const select = $('#ps-product');
-  const key = `${pm.entity}#${ED.lang}#${ED.entityId}`;
+  const key = `${ED.status?.store_id}#${pm.entity}#${ED.lang}#${ED.entityId}`;
   if (entitySelectKey === key && select.options.length) return;
   entitySelectKey = key;
   select.replaceChildren(h('option', { value: ED.entityId || '' }, ED.entityId ? `#${ED.entityId} — جارٍ التحميل…` : 'جارٍ التحميل…'));
   try {
-    const rows = await loadEntities(pm.entity);
+    const rows = (await loadEntities(pm.entity)).filter((row) => catalogPreviewId(pm.key, row));
+    const previewId = (row) => catalogPreviewId(pm.key, row);
     if (entitySelectKey !== key) return;
-    const opts = rows.slice(0, 200).map((r) => h('option', { value: entityId(r), selected: entityId(r) === String(ED.entityId) }, r.name || entityId(r)));
-    if (ED.entityId && !rows.some((r) => entityId(r) === String(ED.entityId))) opts.unshift(h('option', { value: ED.entityId, selected: true }, `#${ED.entityId}`));
+    const opts = rows.slice(0, 200).map((r) => h('option', { value: previewId(r), selected: previewId(r) === String(ED.entityId) }, r.name || previewId(r)));
+    if (ED.entityId && !rows.some((r) => previewId(r) === String(ED.entityId))) opts.unshift(h('option', { value: ED.entityId, selected: true }, `#${ED.entityId}`));
     select.replaceChildren(...opts);
-    const cur = rows.find((r) => entityId(r) === String(ED.entityId));
+    const cur = rows.find((r) => previewId(r) === String(ED.entityId));
     if (cur && ED.entityName !== cur.name) { ED.entityName = cur.name; renderPageStructure(); }
     select.onchange = async () => {
-      const row = rows.find((r) => entityId(r) === select.value);
       await flush();
-      loadFrame(localPath(row?.url) || pageUrl(pm.key, select.value));
+      const target = pageUrl(pm.key, select.value);
+      if (target) loadFrame(target);
     };
   } catch {
     select.replaceChildren(h('option', { value: ED.entityId || '' }, ED.entityId ? `#${ED.entityId}` : '—'));

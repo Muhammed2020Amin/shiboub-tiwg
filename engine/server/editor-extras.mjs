@@ -5,6 +5,8 @@
 //   GET  /api-editor/gallery       معرض الصور: المرفوعات + صور المتجر المحفوظة (fixtures)
 //   GET  /api-editor/icons         أسماء أيقونات سلة (sicon-*) من خط المحرر المحلي
 //   GET  /api-editor/compat        فحص توافق: المحرك الرسمي + تسجيل المكوّنات + الإعدادات + الحالة
+import { discoverPreviewCatalog } from './preview-catalog.mjs';
+import { themeRoutes } from './routes-list.mjs';
 import { ENGINE_HEADERS } from './store-api/upstream.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,8 +18,7 @@ const EDITOR_DIR = path.join(DEV_ROOT, 'editor');
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|svg|avif)$/i;
 
 // ───────────────────────── الصفحات ─────────────────────────
-// المسارات بلا بادئة اللغة (يضيفها المحرر). المعرّفات من متجر التطوير التجريبي — المحرر يستبدلها
-// بعنصر يختاره المطور من الكتالوج (منتج/تصنيف/صفحة) عند التنقل.
+// قوالب أنواع الصفحات فقط. العينات الفعلية تُكتشف من المتجر المحدد، ولا توجد معرّفات عرض هنا.
 const PRODUCT_HOOKS = [
   ['product.single.before_product_info', 'قبل معلومات المنتج'],
   ['product:single.description.end', 'نهاية وصف المنتج'],
@@ -39,13 +40,13 @@ export const PAGE_GROUPS = [
     pages: [
       { key: 'home', label: 'الرئيسية', path: '/' },
       {
-        key: 'product', label: 'صفحة منتج', path: '/x/p95914169',
+        key: 'product', label: 'صفحة منتج', path: null,
         scope: 'product_id', entity: 'products', idPattern: '/p(\\d+)(?:[/?#]|$)', hooks: hooks(PRODUCT_HOOKS),
         zones: ['معرض الصور', 'معلومات المنتج والسعر', 'الخيارات والكمية والإضافة للسلة', 'الوصف والتفاصيل', 'التقييمات', 'المنتجات المقترحة'],
         settingsGroup: 'المنتج',
       },
       {
-        key: 'category', label: 'قسم (تصنيف)', path: `/${encodeURIComponent('اكسسورات')}/c1309167683`,
+        key: 'category', label: 'قسم (تصنيف)', path: null,
         scope: 'category_id', entity: 'categories', idPattern: '/c(\\d+)(?:[/?#]|$)', hooks: hooks(CATEGORY_HOOKS),
         zones: ['عنوان القسم ومسار التنقل', 'الفلاتر والترتيب', 'شبكة المنتجات', 'آراء العملاء'],
       },
@@ -55,9 +56,9 @@ export const PAGE_GROUPS = [
       { key: 'offers', label: 'التخفيضات', path: '/products?source=offers' },
       { key: 'latest', label: 'وصل حديثًا', path: '/products?source=latest' },
       { key: 'most-sales', label: 'الأكثر مبيعًا', path: '/products?source=sales' },
-      { key: 'search', label: 'نتائج البحث', path: `/search?q=${encodeURIComponent('كرسي')}` },
+      { key: 'search', label: 'نتائج البحث', path: '/search' },
       { key: 'brands', label: 'الماركات', path: '/brands' },
-      { key: 'brand', label: 'صفحة ماركة', path: '/brands/1146128145' },
+      { key: 'brand', label: 'صفحة ماركة', path: null, entity: 'brands', idPattern: '/brands/(\\d+)(?:[/?#]|$)' },
       { key: 'cart', label: 'سلة المشتريات', path: '/cart' },
     ],
   },
@@ -65,10 +66,10 @@ export const PAGE_GROUPS = [
     title: 'المحتوى',
     pages: [
       { key: 'blog', label: 'المدونة', path: '/blog' },
-      { key: 'article', label: 'مقال', path: '/blog/-/a-1141563175' },
-      { key: 'author', label: 'كاتب', path: '/blog/author/830898378' },
+      { key: 'article', label: 'مقال', path: null, entity: 'blog_articles', idPattern: '/a-(\\d+)(?:[/?#]|$)' },
+      { key: 'author', label: 'كاتب', path: null, idPattern: '/blog/author/(\\d+)(?:[/?#]|$)' },
       {
-        key: 'page', label: 'صفحة ثابتة', path: `/${encodeURIComponent('عن-المتجر')}/page-1061977328`,
+        key: 'page', label: 'صفحة ثابتة', path: null,
         scope: 'page_id', entity: 'pages', idPattern: '/page-(\\d+)(?:[/?#]|$)', hooks: hooks(PAGE_HOOKS),
         zones: ['عنوان الصفحة', 'محتوى الصفحة'],
       },
@@ -85,7 +86,7 @@ export const PAGE_GROUPS = [
       { key: 'profile', label: 'الملف الشخصي', path: '/account/profile' },
       { key: 'notifications', label: 'الإشعارات', path: '/account/notifications' },
       { key: 'wallet', label: 'المحفظة', path: '/account/wallet' },
-      { key: 'thankyou', label: 'شكرًا لك', path: '/thankyou/900000002' },
+      { key: 'thankyou', label: 'شكرًا لك', path: null },
     ],
   },
   {
@@ -93,6 +94,18 @@ export const PAGE_GROUPS = [
     pages: [{ key: 'not-found', label: 'صفحة غير موجودة (404)', path: '/this-page-does-not-exist' }],
   },
 ];
+
+/** Local route samples and explicit empty states, scoped to the selected store/mode/language. */
+export async function storePages(lang, options) {
+  const catalog = await discoverPreviewCatalog(lang, options);
+  const groups = PAGE_GROUPS.map((group) => ({ ...group, pages: group.pages.map((page) => {
+    const path = catalog.paths[page.key] ?? page.path;
+    return { ...page, path, disabled: !path, ...(catalog.samples[page.key] ? { sample: catalog.samples[page.key] } : {}),
+      ...(!path ? { reason: catalog.reasons[page.key] || 'لا توجد عينة متاحة' } : {}) };
+  }) }));
+  return { store_id: catalog.store_id, mode: catalog.mode, lang, groups, routes: themeRoutes(lang, catalog),
+    skipped: Object.entries(catalog.reasons).map(([type, reason]) => ({ type, reason })) };
+}
 
 // ───────────────────────── بيانات المتجر الأصلية ─────────────────────────
 async function rawApi(apiPath, lang) {

@@ -119,6 +119,7 @@ const server = http.createServer(async (req, res) => {
         ['/__studio/client/transport.js', 'transport.js'],
         ['/__studio/client/navigation.js', 'navigation.js'],
         ['/__studio/client/storefront-url.js', 'storefront-url.js'],
+        ['/__studio/client/page-paths.js', 'page-paths.js'],
       ]);
       const name = clientFiles.get(url.pathname);
       const file = name && path.join(CLIENT_DIR, name);

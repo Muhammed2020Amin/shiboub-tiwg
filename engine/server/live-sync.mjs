@@ -15,7 +15,8 @@ import crypto from 'node:crypto';
 import { DATA_DIR, FIXTURES_DIR, INTERNAL_ORIGIN, loadStudioConfig, readJson, writeJson } from './config.mjs';
 import { allFixtures, reloadFixtures } from './store-api/fixtures.mjs';
 import { probeUpstream, upstreamHealth } from './store-api/upstream.mjs';
-import { themeRoutes } from './routes-list.mjs';
+import { previewRoutePlan } from './routes-list.mjs';
+import { createPreviewCatalog, readPreviewSource } from './preview-catalog.mjs';
 
 const STATUS_FILE = path.join(DATA_DIR, 'sync-status.json');
 const BACKUP_ROOT = path.join(DATA_DIR, 'fixtures.backup');
@@ -40,6 +41,10 @@ function update(patch, persist = false) {
       fn(progress);
     } catch {}
   }
+}
+
+export function assertSyncIdle() {
+  if (active || starting) throw Object.assign(new Error('لا يمكن تبديل المتجر أو المصدر أثناء المزامنة'), { statusCode: 409 });
 }
 
 export function syncStatus() {
@@ -116,11 +121,17 @@ export async function startSync({ lang = 'ar', extraLangs = ['en'] } = {}) {
       update({ state: 'failed', reason: `تعذّر الوصول إلى سلة: ${probe.reason}`, finished_at: new Date().toISOString() }, true);
       throw Object.assign(new Error(progress.reason), { statusCode: 503 });
     }
-    const routes = [...themeRoutes(lang), ...extraLangs.flatMap((l) => themeRoutes(l).filter(([n]) => ['home', 'product', 'category', 'cart', 'page'].includes(n)).map(([n, p]) => [`${n}:${l}`, p]))];
-    const unique = [...new Map(routes.map((r) => [r[1], r])).values()];
-    active = { token: crypto.randomBytes(24).toString('hex'), saved: new Set(), skipped: 0 };
+    // Explicit sync reads upstream even when the selected browsing mode is mock.
+    // Fresh, store-pinned discovery is separate from the editor cache and never writes to Salla.
+    const discover = createPreviewCatalog({ read: (config, locale, route) => readPreviewSource({ ...config, mode: 'live' }, locale, route) });
+    const catalogs = await Promise.all([...new Set([lang, ...extraLangs])].map((locale) => discover(locale)));
+    const current = loadStudioConfig();
+    if (current.storeId !== cfg.storeId || current.mode !== cfg.mode)
+      throw Object.assign(new Error('تغيّر المتجر قبل بدء المزامنة — أعد المحاولة'), { statusCode: 409 });
+    const { routes: unique, skipped: unavailable } = previewRoutePlan(catalogs);
     const backup = backupFixtures();
-    update({ state: 'running', id: backup, store_id: cfg.storeId, store_name: probe.store?.name ?? null, started_at: new Date().toISOString(), finished_at: null, total: unique.length, done: 0, current: null, saved: 0, errors: [], backup, reason: null }, true);
+    active = { token: crypto.randomBytes(24).toString('hex'), saved: new Set(), skipped: 0, storeId: cfg.storeId, mode: cfg.mode };
+    update({ state: 'running', id: backup, store_id: cfg.storeId, store_name: probe.store?.name ?? null, started_at: new Date().toISOString(), finished_at: null, total: unique.length, unavailable, done: 0, current: null, saved: 0, errors: [], backup, reason: null }, true);
     runCrawl(unique).catch((err) => update({ state: 'failed', reason: String(err?.message || err) }, true));
     return progress;
   } finally { starting = false; }
@@ -128,8 +139,15 @@ export async function startSync({ lang = 'ar', extraLangs = ['en'] } = {}) {
 
 async function runCrawl(routes) {
   const errors = [];
+  let contextChanged = false;
   try {
     for (const [name, p] of routes) {
+      const config = loadStudioConfig();
+      if (config.storeId !== active.storeId || config.mode !== active.mode) {
+        contextChanged = true;
+        errors.push({ route: name, error: 'تغيّر المتجر أو المصدر أثناء المزامنة' });
+        break;
+      }
       update({ current: name });
       try {
         const r = await fetch(`${INTERNAL_ORIGIN}${p}`, {
@@ -153,8 +171,8 @@ async function runCrawl(routes) {
     const skipped = active.skipped;
     active = null;
     reloadFixtures();
-    const broken = upstreamHealth().state === 'down';
-    update({ state: broken ? 'failed' : 'done', current: null, saved, skipped, errors, finished_at: new Date().toISOString(), fixtures: allFixtures().length, reason: broken ? 'انقطع الاتصال أثناء المزامنة — ما حُفظ قبل الانقطاع باقٍ، ويمكن الاسترجاع' : null }, true);
+    const broken = contextChanged || upstreamHealth().state === 'down';
+    update({ state: broken ? 'failed' : 'done', current: null, saved, skipped, errors, finished_at: new Date().toISOString(), fixtures: allFixtures().length, reason: contextChanged ? 'تغيّر المتجر أو المصدر أثناء المزامنة' : broken ? 'انقطع الاتصال أثناء المزامنة — ما حُفظ قبل الانقطاع باقٍ، ويمكن الاسترجاع' : null }, true);
   }
 }
 
