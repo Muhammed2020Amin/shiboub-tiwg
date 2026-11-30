@@ -18,6 +18,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { SECRETS_DIR, INTERNAL_API_BASE, PORT, loadStudioConfig } from '../config.mjs';
 import { allFixtures } from './fixtures.mjs';
+import { simulationCookiePolicy } from '../cookie-policy.mjs';
 
 export const SIM_COOKIE = 'studio_sim';
 export const SIM_HEADER = 'x-studio-sim';
@@ -113,13 +114,6 @@ export function simIdFromCookie(cookieHeader) {
   const sid = parseCookies(cookieHeader)[SIM_COOKIE];
   return SID_RE.test(sid || '') ? sid : null;
 }
-const isHttps = (req) => req.headers['x-forwarded-proto'] === 'https' || /^https:/i.test(String(req.headers.origin || req.headers.referer || ''));
-// داخل iframe عابر للنطاقات (لوحات المعاينة مثل preview-*.space-z.ai) يُهمَل كوكي SameSite=Lax
-// تمامًا كما يُهمَل في أي سياق طرف ثالث — فتفشل جلسة المحاكاة (سلة/دخول) بلا سبب ظاهر.
-// المتصفح يشترط لقيم None علامة Secure، وهي متاحة فقط عبر https — وisHttps يكشفها
-// (بروتوكول المُمرِّر أو أصل الزائر) فيصدر «None; Secure» هناك وLax كما هو محليًا.
-const sameSiteFor = (req) => (isHttps(req) ? 'None; Secure' : 'Lax');
-
 /** هوية الطلب: { sid, session, account, setCookies[] } — تُنشئ جلسة ضيف للمتصفح عند الحاجة. */
 function identify(req, { create = true } = {}) {
   const setCookies = [];
@@ -132,7 +126,7 @@ function identify(req, { create = true } = {}) {
     pruneSessions();
     sid = crypto.randomBytes(20).toString('hex');
     session = db.sessions[sid] = { created: Date.now(), touched: Date.now(), cartId: null };
-    setCookies.push(`${SIM_COOKIE}=${sid}; Path=/; HttpOnly; SameSite=${sameSiteFor(req)}; Max-Age=${SESSION_TTL_MS / 1000}`);
+    setCookies.push(`${SIM_COOKIE}=${sid}; Path=/; HttpOnly; SameSite=${simulationCookiePolicy(req)}; Max-Age=${SESSION_TTL_MS / 1000}`);
     save();
   }
   if (session) session.touched = Date.now();
@@ -150,8 +144,8 @@ function pruneSessions() {
 function tokenCookie(req, token) {
   // نفس اسم كوكي المحرك (AUTH_TOKEN_COOKIE_NAME) — بلا HttpOnly لأن المحرك يقرؤه من document.cookie أيضًا.
   return token
-    ? `token=${token}; Path=/; SameSite=${sameSiteFor(req)}; Max-Age=${TOKEN_TTL_S}`
-    : `token=; Path=/; SameSite=${sameSiteFor(req)}; Max-Age=0`;
+    ? `token=${token}; Path=/; SameSite=${simulationCookiePolicy(req)}; Max-Age=${TOKEN_TTL_S}`
+    : `token=; Path=/; SameSite=${simulationCookiePolicy(req)}; Max-Age=0`;
 }
 
 // ───────────────────────── ذاكرة المنتجات (الكتالوج من الردود نفسها) ─────────────────────────

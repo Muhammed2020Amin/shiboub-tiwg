@@ -27,7 +27,7 @@ Caddy (:81) — يحافظ على Host كما وصل
 | 1 | البوابة تعيد كتابة `Host` إلى نطاقها الداخلي (`*.fcapp.run`) وتضع النطاق الفرعي الحقيقي في ترويسة **`Abc`** — فلا يصلنا مضيف الزائر في `x-forwarded-host` | `abcPublicHost(req)`: اشتقاق `https://{Abc}.space-z.ai` عند ضبط `STUDIO_ABC_ORIGIN`، بشرط أن يكون Host نطاقًا عامًا من `STUDIO_ALLOWED_HOSTS` (لا loopback/شبكة خاصة — يمنع التزييف المحلي). تستخدمه `publicOrigin` (روابط apiBase/store.url وإعادة كتابة HTML) و`assertMutationAllowed` (مطابقة Origin) | `server/config.mjs` · `server/ssr-runtime.mjs` · `server/editor-api.mjs` |
 | 2 | **WAF** يردّ 429 على أي مسار يحتوي `config.js`/`config.json` كمقطع نصي (حتى مع `?v=` أو `.bak`؛ `configuration.js` لا يُمس). رسم وحدات المتصفح يحتاج ملفين من هذا القبيل (`router-core/dist/esm/config.js` بنسختيه) فيفشل الترطيب بـ«Failed to fetch dynamically imported module» | `wafSafeConfigPathsPlugin`: إعادة تسمية المسار المخدوم فقط (`config__studio.js`) مع التحميل من الملف الحقيقي — بلا أي تغيير في المحتوى. **ملاحظات**: (أ) `enforce: 'pre'` ضروري وإلا حلّ `vite:resolve` المسار أولًا؛ (ب) يجب فصل استعلام `?v=` الذي يُرجعه `this.resolve` قبل مطابقة نهاية الملف | `server/vite-host.mjs` |
 | 3 | البوابة تُسقط ترويسة `Sec-WebSocket-Protocol` من ترقيات WebSocket — عميل Vite يطلب البروتوكول الفرعي `vite-hmr` ولا يؤكده الـ 101 الراجع فيرفض المتصفح المصافحة (RFC 6455) وتفشل HMR | `gatewayHmrPlugin`: نزع الوسيط `, "vite-hmr")` من عميل Vite المُخدَم — الخادم لا يتحقق من البروتوكول أصلًا، والاتصال بلا بروتوكول فرعي يعمل محليًا وعبر البوابة | `server/vite-host.mjs` |
-| 4 | لوحة المعاينة iframe عابر للنطاقات — كوكي `SameSite=Lax` يُهمَل فيه فتفشل جلسة المحاكاة (سلة/دخول mock) بلا سبب ظاهر | `sameSiteFor(req)`: `None; Secure` عندما يكشف `isHttps` https (بروتوكول الممر أو أصل الزائر)، و`Lax` كما هو محليًا | `server/store-api/simulation.mjs` |
+| 4 | لوحة المعاينة iframe عابر للنطاقات — كوكي `SameSite=Lax` يُهمَل فيه فتفشل جلسة المحاكاة (سلة/دخول mock) بلا سبب ظاهر | `simulationCookiePolicy(req)`: الافتراضي `Lax` على HTTP و`Lax; Secure` على HTTPS؛ لا يُستخدم `None; Secure` إلا مع `STUDIO_COOKIE_CROSS_SITE=1` وHTTPS معًا | `server/store-api/simulation.mjs` |
 
 **طُبّح وذُكر**: تجميع عائلة `@tanstack` عبر `optimizeDeps.include` لتجاوز قاعدة WAF **لا يصلح** — esbuild يتبع تصدير البرميل الكامل فيسحب `start-storage-context` (ينفّذ `new AsyncLocalStorage()` على مستوى الوحدة) ويفسد الترطيب حتى محليًا. الوضع الخام يتجنب هذه الوحدات أصلًا (رُصد: صفر وحدات ALS في الرسم الخام مقابل انكسار الترطيب مع التجميع).
 
@@ -38,6 +38,7 @@ HOST=0.0.0.0
 PORT=3000
 STUDIO_ALLOWED_HOSTS=localhost,.space-z.ai,.fcapp.run
 STUDIO_ABC_ORIGIN=.space-z.ai
+STUDIO_COOKIE_CROSS_SITE=1
 STUDIO_DATA_MODE=live
 SALLA_STORE_ID=1510890315
 ```

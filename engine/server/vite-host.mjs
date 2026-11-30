@@ -171,7 +171,7 @@ function wafSafeConfigPathsPlugin() {
  * الصفحة محتواها المُبَث ويُعاد بناؤها كاملة في المتصفح. نحقن حارس typeof قبل
  * القراءة (على العميل window متاح دائمًا فلا يتغير السلوك) — دون تعديل node_modules.
  */
-function patchTestimonialsSsrPlugin() {
+export function patchTestimonialsSsrPlugin() {
   const BROKEN = 'const params = new URLSearchParams(window.location.search);';
   const GUARD = 'if (typeof window === "undefined") return "latest";\n    const params = new URLSearchParams(window.location.search);';
   return {
@@ -180,7 +180,7 @@ function patchTestimonialsSsrPlugin() {
     transform(code, id) {
       const file = id.split('?')[0];
       if (!/@salla\.sa[\\/]twilight-theme-engine[\\/].*TestimonialsPage-[A-Z0-9]+\.js$/.test(file)) return null;
-      if (!code.includes(BROKEN)) return null;
+      if (code.includes(GUARD) || !code.includes(BROKEN)) return null;
       return { code: code.replace(BROKEN, GUARD), map: null };
     },
   };
@@ -195,7 +195,7 @@ function patchTestimonialsSsrPlugin() {
  * نضيف شبكة أمان: مؤقّت 3 ثوانٍ يفعّل العرض مهما حدث — الأقسام المرئية تُفعَّل
  * فورًا بالمراقب كالسلوك الأصلي، وغير المرئية تُبنى بعد 3s بدل البقاء هيكلًا أبدًا.
  */
-function patchLazyRenderFallbackPlugin() {
+export function patchLazyRenderFallbackPlugin() {
   const ANCHOR = 'observer.observe(el);\n    return () => observer.disconnect();\n  }, [visible, rootMargin]);';
   const PATCHED = 'observer.observe(el);\n    var studioLazyTimer = setTimeout(function () { setVisible(true); observer.disconnect(); }, 3e3);\n    return () => { clearTimeout(studioLazyTimer); observer.disconnect(); };\n  }, [visible, rootMargin]);';
   return {
@@ -219,7 +219,7 @@ function patchLazyRenderFallbackPlugin() {
  * شبكة أمان: مؤقّت 3 ثوانٍ يفعّل الترطيب مهما حدث — العناصر المرئية تُفعَّل
  * فورًا بالتقاطع كالسلوك الأصلي (rootMargin 200px)، وغير المرئية بعد 3s.
  */
-function patchDeferredHydrationFallbackPlugin() {
+export function patchDeferredHydrationFallbackPlugin() {
   const ANCHOR = 'useEffect(() => {\n        setIsClient(true);\n    }, []);';
   const PATCHED = 'useEffect(() => {\n        setIsClient(true);\n        var studioHydrationTimer = setTimeout(function () { setShouldHydrate(true); }, 3e3);\n        return function () { clearTimeout(studioHydrationTimer); };\n    }, []);';
   return {
