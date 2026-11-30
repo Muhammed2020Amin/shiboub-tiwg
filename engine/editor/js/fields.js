@@ -1,3 +1,4 @@
+import { localeDirection, routeLocale } from '/__studio/client/locales.js';
 // أدوات تحكم الحقول — نفس عناصر ومظهر محرر shiboub-twig (img-card، color-wrap، ed-switch، repeater،
 // catalog-field، ml-wrap…) لكن مدفوعة بمخطط المحرك الرسمي (/api-editor/schema: kind) لا بصيغ Twig.
 //
@@ -177,14 +178,17 @@ function iconRow(f, v, set, ctx) {
 }
 
 function multilangRow(f, value, set, ctx, multiline) {
-  const langs = [{ code: 'ar', name: 'العربية', dir: 'rtl' }, { code: 'en', name: 'English', dir: 'ltr' }];
+  const codes = new Map((ED.languages.length ? ED.languages : [{ code: ED.lang, name: ED.lang }]).map((row) => [row.code, row]));
+  // Keep translations saved for a language that the store has since disabled.
+  if (isPlain(value)) for (const code of Object.keys(value)) if (routeLocale(code) && !codes.has(code)) codes.set(code, { code, name: `${code.toUpperCase()} — محفوظة` });
+  const langs = [...codes.values()].map((row) => ({ ...row, dir: row.dir || localeDirection(row.code) }));
   const state = {};
   const seed = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   langs.forEach((l) => { state[l.code] = isPlain(value) ? value[l.code] ?? '' : l.code === ED.lang ? seed : ''; });
   const commitMl = () => {
     const filled = langs.filter((l) => String(state[l.code] || '').trim() !== '');
     // لغتان → {ar,en} كما يحفظه محرر سلة (طبقة الاستوديو تعيده نصًا بلغة الطلب)؛ لغة واحدة → نص.
-    set(filled.length <= 1 ? (filled[0] ? state[filled[0].code] : '') : Object.fromEntries(filled.map((l) => [l.code, state[l.code]])));
+    set(isPlain(value) || filled.length > 1 ? { ...(isPlain(value) ? value : {}), ...state } : (filled[0] ? state[filled[0].code] : ''));
   };
   const wrap = h('div', { class: 'ml-wrap', style: { width: '100%' } },
     langs.map((l) => {
@@ -197,7 +201,7 @@ function multilangRow(f, value, set, ctx, multiline) {
   const row = shell(f, null, ctx, { cls: 'field-ml-row', hint: '' });
   row.querySelector('.setting-row__label').append(' ', h('small', { class: 'ml-badge' }, 'متعدد اللغات'));
   row.append(wrap);
-  return addHint(row, hintOf(f) || 'يُحفظ بالشكل {ar, en} كما في محرر سلة؛ إن ملأت لغة واحدة فقط يُحفظ نصًا.');
+  return addHint(row, hintOf(f) || 'الحقول تتبع لغات المتجر؛ الترجمات المحفوظة لا تُحذف عند تغيير اللغات المتاحة.');
 }
 
 // ───────────────────────── الصور: رفع + معرض ─────────────────────────
@@ -340,7 +344,7 @@ async function pagesFromMenus() {
   return [...out.values()];
 }
 export function loadEntities(kind) {
-  const key = `${kind}#${ED.lang}`;
+  const key = `${ED.storeId}#${kind}#${ED.lang}`;
   if (!entityCache.has(key)) {
     const p = (async () => {
       if (kind === 'pages') return pagesFromMenus();

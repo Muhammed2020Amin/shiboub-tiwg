@@ -1,3 +1,4 @@
+import { routeLocale } from '../../client/locales.js';
 import { localizeStorefrontLink } from '../../client/storefront-url.js';
 export { localizeStorefrontLink } from '../../client/storefront-url.js';
 
@@ -5,7 +6,6 @@ export { localizeStorefrontLink } from '../../client/storefront-url.js';
 // Keep discovery separate from traversal so parallel responses and store switches cannot mix identities.
 const MAX_IDENTITIES = 32;
 const TTL_MS = 5 * 60_000;
-const LOCALES = new Set(['ar', 'en']);
 const FILE_EXT = /\.(?:jpe?g|png|gif|webp|avif|svg|ico|css|js|json|woff2?|ttf|mp4|webm|pdf)(?:[?#]|$)/i;
 const LINK_KEYS = new Set(['url', 'link', 'href', 'redirect_url', 'store_url', 'base_url']);
 const REMOTE_URL_KEYS = new Set(['api_url', 'login_url', 'checkout_url', 'payment_url', 'callback_url']);
@@ -19,7 +19,7 @@ export function storefrontIdentity(store, storeId) {
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
     const username = typeof store.username === 'string' ? store.username : '';
     // Shared storefront hosts include the store's own username in their base path.
-    const base = url.pathname.split('/').filter(Boolean).filter((part) => !LOCALES.has(part));
+    const base = url.pathname.split('/').filter(Boolean).filter((part) => !routeLocale(part));
     return { storeId: String(storeId), host: url.host, username, base };
   } catch { return null; }
 }

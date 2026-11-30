@@ -170,13 +170,17 @@ export function wirePanels({ setLang }) {
     try { showScrollbars = localStorage.getItem(SCROLL_KEY) === 'visible'; } catch { return; }
     syncPreviewPreferences();
   });
-  $$('input[name="preview-lang"]').forEach((r) => { r.onchange = () => r.checked && setLang(r.value); });
+  $('#lang-radios').onchange = (event) => { if (event.target.name === 'preview-lang' && event.target.checked) setLang(event.target.value); };
   const hotToggle = $('#hot-toast-toggle');
   hotToggle.checked = localStorage.getItem('ed-hot-toast') === '1';
   hotToggle.onchange = () => { localStorage.setItem('ed-hot-toast', hotToggle.checked ? '1' : '0'); };
   syncPreviewPreferences();
 }
 export function paintLangRadios() {
-  $$('input[name="preview-lang"]').forEach((r) => { r.checked = r.value === ED.lang; });
+  const langs = ED.languages.length ? ED.languages : [{ code: ED.lang, name: ED.lang.toUpperCase(), supported: true }];
+  $('#lang-radios').replaceChildren(...langs.map((row) => h('label', {},
+    h('input', { type: 'radio', name: 'preview-lang', value: row.code, checked: row.code === ED.lang, disabled: !row.supported }),
+    ` ${row.name} (/${row.code})${row.supported ? '' : ' — لا يدعمها المحرك المثبّت'}`)));
+  $('#lang-status').textContent = ED.languages.length ? 'من بيانات المتجر المحدد. القوائم وعناوين الأقسام تُحرَّر للغة الحالية.' : 'بيانات لغات المتجر غير متاحة؛ تُعرض لغة المسار الحالية فقط، وليست قائمة لغات متجر مؤكدة.';
   $('#status-lang').textContent = ED.lang;
 }

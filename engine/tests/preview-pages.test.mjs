@@ -147,7 +147,7 @@ export const fetchUpstream=(input)=>globalThis.__previewTestRead(input);`);
     remoteCalls++; assert.equal(method, 'GET'); assert.ok(!reqHeaders.authorization);
     assert.match(search, /lang=ar/);
     if (apiPath === '/store/settings') {
-      if (block) await new Promise((r) => { release = r; });
+      if (block) { block = false; await new Promise((r) => { release = r; }); }
       return settings(storeId);
     }
     return apiPath === '/products' ? response([{ id: Number(storeId) + sampleOffset, name: 'Current sample' }]) : response([]);

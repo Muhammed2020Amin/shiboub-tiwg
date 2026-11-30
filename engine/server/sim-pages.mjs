@@ -1,3 +1,4 @@
+import { routeLocale, FALLBACK_LOCALE } from '../client/locales.js';
 // صفحات المحاكاة التي تحل محل خدمات سلة الخارجية — الوضع المحلي (mock) فقط:
 //   /__studio/accounts  ← بديل accounts.salla.com داخل iframe نافذة الدخول (salla-login-modal):
 //                         نفس بروتوكول postMessage (iframe::ready/height/authenticated، init).
@@ -8,7 +9,7 @@ import { loadStudioConfig } from './config.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const formatSimulationMoney = (n, lang, currency) => currency
-  ? new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'ar', { style: 'currency', currency }).format(Number(n || 0))
+  ? new Intl.NumberFormat(lang || FALLBACK_LOCALE, { style: 'currency', currency }).format(Number(n || 0))
   : `${Number(n || 0).toLocaleString(lang === 'en' ? 'en-US' : 'ar')} ${lang === 'en' ? '(currency unavailable)' : '(العملة غير متاحة)'}`;
 
 /** الصفحات تُفتح بالتنقل (لا Authorization) — نقرأ JWT من كوكي token كما يفعل المحرك في SSR. */
@@ -115,7 +116,7 @@ render(); post('ready',{});
 
 // ───────────────────────── صفحة الدفع ─────────────────────────
 function checkoutPage({ lang, cart, account, error, storeId, form = {} }) {
-  const en = lang === 'en';
+  const en = lang !== 'ar';
   const money = (value) => esc(formatSimulationMoney(value, lang, cart?.currency));
   const pricing = cart?.pricing;
   const incomplete = pricing && !pricing.complete;
@@ -149,7 +150,7 @@ function checkoutPage({ lang, cart, account, error, storeId, form = {} }) {
     ${incomplete ? `<label class="radio"><input type="checkbox" name="allow_estimate" value="1" required> ${en ? 'I accept an incomplete local simulated estimate, not an actual quote.' : 'أوافق على طلب محاكاة تقديري غير مكتمل، وليس عرض سعر فعليًا.'}</label>` : ''}
     <button type="submit" ${!cart.currency || pricing?.warnings.some((warning) => ['product_currency_mismatch', 'product_currency_unavailable'].includes(warning)) ? 'disabled' : ''}>${L.place} — ${money(cart.total)}</button>
   </form>`;
-  return `<!doctype html><html lang="${lang}" dir="${en ? 'ltr' : 'rtl'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!doctype html><html lang="${en ? 'en' : 'ar'}" dir="${en ? 'ltr' : 'rtl'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${L.title}</title><style>${BASE_CSS}
 body{background:#f4f5f7;padding:24px}main{max-width:620px;margin:0 auto}.card{background:#fff;border-radius:14px;padding:16px 18px;margin-top:14px;box-shadow:0 1px 3px rgba(16,24,40,.08)}
 h2{font-size:15px;margin:0 0 8px}.line{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed #e4e7ec}.line img{width:46px;height:46px;border-radius:8px;object-fit:cover;background:#f2f4f7}
@@ -190,7 +191,7 @@ fetch('/store/v1/auth/logout',{method:'POST',credentials:'include',headers:{'con
     return true;
   }
   if (url.pathname !== '/__studio/checkout') return false;
-  const lang = (url.searchParams.get('lang') || 'ar') === 'en' ? 'en' : 'ar';
+  const lang = routeLocale(url.searchParams.get('lang')) || FALLBACK_LOCALE;
   const authReq = withCookieToken(req);
   if (req.method === 'POST') {
     if (!sameOrigin(req)) {
@@ -202,7 +203,7 @@ fetch('/store/v1/auth/logout',{method:'POST',credentials:'include',headers:{'con
     if (form.store_id !== config.storeId || loadStudioConfig().storeId !== config.storeId || loadStudioConfig().mode !== 'mock') {
       res.writeHead(409, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Store context changed; reload checkout'); return true;
     }
-    const formLang = form.lang === 'en' ? 'en' : lang;
+    const formLang = routeLocale(form.lang) || lang;
     try {
       const ident = identityOf(authReq, { create: false, storeId: config.storeId });
       const order = await placeOrder(ident, { address: { city: form.city, street: form.street }, payment: form.payment, lang: formLang, origin: publicOrigin(req), allowEstimate: form.allow_estimate === '1' });

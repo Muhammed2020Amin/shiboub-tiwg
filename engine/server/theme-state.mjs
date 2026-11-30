@@ -1,3 +1,4 @@
+import { localeCode } from '../client/locales.js';
 // حالة الثيم في الاستوديو — نظير theme-schema + settings-data + home-layout + drafts في shiboub-twig.
 //
 // المصدر الوحيد للحقيقة على الخادم (نموذج Twig): القيم المحفوظة + مسودة جلسة المحرر تُطبَّق كطبقة
@@ -357,7 +358,6 @@ const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const HOOK_RE = /^[a-z][a-z0-9_.:-]{1,80}$/i;
 const SCOPE_KEY_RE = /^(product_id|category_id|page_id):[a-zA-Z0-9_-]{1,40}$/;
 const MENU_TYPES = ['header', 'footer'];
-const LANGS = ['ar', 'en'];
 function validateBlocks(layout, where, fail) {
   if (!Array.isArray(layout) || layout.length > 200) fail(where);
   for (const b of layout) {
@@ -427,7 +427,7 @@ export function validateState(body) {
     for (const type of Object.keys(body.menus)) {
       if (!MENU_TYPES.includes(type) || !isPlain(body.menus[type])) fail('menus.' + type);
       for (const [lang, items] of Object.entries(body.menus[type])) {
-        if (!LANGS.includes(lang)) fail(`menus.${type}.${lang}`);
+        if (!localeCode(lang) || localeCode(lang) !== lang) fail(`menus.${type}.${lang}`);
         if (items != null) validateMenuItems(items, `menus.${type}.${lang}`, fail, 0);
       }
     }
@@ -483,7 +483,7 @@ function normMenus(m) {
   if (!isPlain(m)) return out;
   for (const type of MENU_TYPES) {
     if (!isPlain(m[type])) continue;
-    for (const lang of LANGS) if (Array.isArray(m[type][lang])) out[type][lang] = normMenuItems(m[type][lang]);
+    for (const lang of Object.keys(m[type])) if (localeCode(lang) === lang && Array.isArray(m[type][lang])) out[type][lang] = normMenuItems(m[type][lang]);
   }
   return out;
 }

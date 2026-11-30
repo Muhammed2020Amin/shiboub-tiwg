@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ENGINE_LOCALES } from './client/locales.js';
 // Shiboub React Dev Studio — نقطة الدخول.
 // خادم Node واحد على 0.0.0.0:5180 يجمع:
 //   /store/v1/*      Store API محلي (mock / record / live) يخدم SSR وSDK المتصفح
@@ -43,7 +44,7 @@ import { handleRecommendations, isRecommendationsRequest } from './server/recomm
 const CLIENT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'client');
 const STUDIO_CLIENT_TAG = '<script type="module" src="/__studio/client.js" data-studio-client></script>';
 // تحليلات سلة (_app/e/api/s/page|track) تُخدم على نطاق المتجر نفسه نسبةً إلى store.url.
-const ANALYTICS_RE = /^\/(?:(?:ar|en)\/)?_app\/e\//;
+const ANALYTICS_RE = new RegExp(`^/(?:(?:${ENGINE_LOCALES.join('|')})/)?_app/e/`);
 
 const [major, minor] = process.versions.node.split('.').map(Number);
 if (major < 22 || (major === 22 && minor < 22)) {
@@ -128,6 +129,7 @@ const server = http.createServer(async (req, res) => {
         ['/__studio/client/navigation.js', 'navigation.js'],
         ['/__studio/client/storefront-url.js', 'storefront-url.js'],
         ['/__studio/client/page-paths.js', 'page-paths.js'],
+        ['/__studio/client/locales.js', 'locales.js'],
       ]);
       const name = clientFiles.get(url.pathname);
       const file = name && path.join(CLIENT_DIR, name);

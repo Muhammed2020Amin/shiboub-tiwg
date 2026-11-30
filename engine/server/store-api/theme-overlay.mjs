@@ -3,6 +3,7 @@
 //   component/list  (بلا استعلام = قائمة الرئيسية) → تخطيط المحرر عند تفعيله
 // الحالة: المسودة المرسلة في ترويسة x-studio-draft (المحرر/SSR) وإلا المحفوظ.
 import crypto from 'node:crypto';
+import { isLanguageMap, localizedText, localeCode } from '../../client/locales.js';
 import { DRAFT_HEADER, effectiveState, getSchemaSync } from '../theme-state.mjs';
 
 function draftOf(ctx) {
@@ -103,10 +104,8 @@ export function hookBlocksOverlay(ctx, status, body) {
 }
 
 // الحقول متعددة اللغات يحفظها المحرر {ar, en} (كمحرر سلة)، وسلة تعيدها للثيم نصًا بلغة الطلب.
-const LANG_KEYS = new Set(['ar', 'en']);
-const isLangMap = (v) => v != null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => LANG_KEYS.has(k)) && Object.values(v).every((x) => typeof x === 'string');
 function localizeValue(v, lang) {
-  if (isLangMap(v)) return v[lang] || v.ar || v.en || '';
+  if (isLanguageMap(v)) return localizedText(v, lang);
   if (Array.isArray(v)) return v.map((x) => localizeValue(x, lang));
   if (v != null && typeof v === 'object') return localizeFields(v, lang);
   return v;
@@ -137,7 +136,7 @@ export function menusOverlay(ctx, status, body) {
   if (status >= 400 || ctx.req?.headers?.['x-studio-raw']) return body;
   const m = MENU_RE.exec(ctx.apiPath);
   if (!m) return body;
-  const lang = (ctx.url.searchParams.get('lang') || ctx.lang || 'ar').startsWith('en') ? 'en' : 'ar';
+  const lang = localeCode(ctx.url.searchParams.get('lang') || ctx.lang) || 'ar';
   const items = effectiveState(draftOf(ctx), ctx.storeId).menus?.[m[1]]?.[lang];
   if (!Array.isArray(items)) return body;
   return { ...body, data: toSallaMenu(items) };

@@ -1,5 +1,5 @@
 // Pure URL policy shared by the server bridge and Studio-only navigation adapter.
-const LOCALES = new Set(['ar', 'en']);
+import { routeLocale } from './locales.js';
 const FILE_EXT = /\.(?:jpe?g|png|gif|webp|avif|svg|ico|css|js|json|woff2?|ttf|mp4|webm|pdf)(?:[?#]|$)/i;
 
 export function localizeStorefrontLink(value, identity) {
@@ -8,7 +8,7 @@ export function localizeStorefrontLink(value, identity) {
     const url = new URL(value, 'https://relative.invalid');
     if (!['http:', 'https:'].includes(url.protocol) || url.host !== identity.host || url.username || url.password || FILE_EXT.test(url.pathname)) return value;
     let parts = url.pathname.split('/').filter(Boolean);
-    const locale = LOCALES.has(parts[0]) ? parts.shift() : null;
+    const locale = routeLocale(parts[0]) ? parts.shift() : null;
     if (identity.base.length) {
       // Do not rewrite another shop on a shared host (or strip somebody else's username).
       if (!identity.base.every((part, index) => parts[index] === part)) return value;

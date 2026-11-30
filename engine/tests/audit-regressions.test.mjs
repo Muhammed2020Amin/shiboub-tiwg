@@ -1,3 +1,4 @@
+import './support/editor-imports.mjs';
 // All writes and injected failures are isolated; no Salla calls or real Studio data writes.
 import test from 'node:test';
 import assert from 'node:assert/strict';

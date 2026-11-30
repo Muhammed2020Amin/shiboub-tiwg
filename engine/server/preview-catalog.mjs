@@ -1,3 +1,4 @@
+import { routeLocale } from '../client/locales.js';
 // Read-only, selected-store preview samples shared by editor and crawler. Not a full entity catalog.
 import { loadStudioConfig } from './config.mjs';
 import { ENGINE_HEADERS, fetchUpstream } from './store-api/upstream.mjs';
@@ -98,7 +99,8 @@ export function createPreviewCatalog({ getConfig = loadStudioConfig, read = read
   const cache = new Map(), pending = new Map();
   const keyOf = (config, lang) => JSON.stringify([config.mode, config.storeId, lang]);
   return async function discover(lang = 'ar', { fresh = false } = {}) {
-    if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(lang)) throw Object.assign(new Error('Invalid preview language'), { statusCode: 400 });
+    lang = routeLocale(lang);
+    if (!lang) throw Object.assign(new Error('Invalid preview language'), { statusCode: 400 });
     const config = { ...getConfig() }, key = keyOf(config, lang);
     let entry = cache.get(key);
     if (fresh || !entry || now() - entry.at >= ttl) {

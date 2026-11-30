@@ -9,17 +9,20 @@ const MENUS = [
 ];
 let loadingLang = null;
 export async function loadStoreMenus(force = false) {
-  const lang = ED.lang;
+  const lang = ED.lang, storeId = ED.storeId, key = `${storeId}:${lang}`;
   if (!force && ED.storeMenus[lang]) return ED.storeMenus[lang];
-  if (loadingLang === lang) return null;
-  loadingLang = lang;
+  if (loadingLang === key) return null;
+  loadingLang = key;
   try {
-    ED.storeMenus[lang] = await api(`/api-editor/store-menus?lang=${lang}`);
+    const menus = await api(`/api-editor/store-menus?lang=${lang}`);
+    if (ED.storeId !== storeId || (menus.store_id && menus.store_id !== storeId)) return;
+    ED.storeMenus[lang] = menus;
   } catch (err) {
+    if (ED.storeId !== storeId) return;
     ED.storeMenus[lang] = { header: [], footer: [] };
     toast('تعذر تحميل قوائم المتجر: ' + err.message, 'error');
   } finally {
-    loadingLang = null;
+    if (loadingLang === key) loadingLang = null;
   }
   renderMenus();
   return ED.storeMenus[lang];

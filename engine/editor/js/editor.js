@@ -1,3 +1,4 @@
+import { localeInPath, FALLBACK_LOCALE } from '/__studio/client/locales.js';
 // نقطة إقلاع محرر الثيم (React) — نفس تجربة محرر shiboub-twig: شريط علوي + شريط جانبي بصفحات منزلقة + معاينة حية.
 // الوحدات: core (الحالة/المسودة/الحفظ) · sidebar · fields · home (التخطيط والأقسام) · design · menus · panels · chrome
 //          · sortable (السحب للترتيب) · scrollbars (أشرطة تظهر عند الحاجة) · dialogs (inert + إدارة التركيز للحوارات).
@@ -38,7 +39,7 @@ async function boot() {
 
   const params = new URLSearchParams(location.search);
   const startPath = params.get('path')?.startsWith('/') ? params.get('path') : '/ar';
-  ED.lang = /^\/en(?=[/?#]|$)/.test(startPath) ? 'en' : 'ar';
+  ED.lang = localeInPath(startPath) || FALLBACK_LOCALE;
   ED.path = startPath;
   paintLangRadios();
 
@@ -73,11 +74,11 @@ async function boot() {
   applyBranding();
   updateStatus();
   rerender('all');
-  loadFrame(startPath);
+  await reloadStoreData().catch(() => {});
+  loadFrame(ED.path);
   connectEvents({ reloadSchema });
   refreshStatus();
-  // بيانات المتجر الأصلية (الهوية والقوائم) لا تؤخّر ظهور المحرر
-  reloadStoreData().catch(() => {});
+  // لغة المتجر تُحسم قبل المعاينة؛ القوائم تُحمّل بعدها دون تعطيل المحرر
   loadStoreMenus().then(() => renderMenus()).catch(() => {});
   setInterval(refreshStatus, 30000);
 }

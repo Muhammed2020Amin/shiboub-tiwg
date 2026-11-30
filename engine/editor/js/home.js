@@ -1,3 +1,4 @@
+import { localeInPath } from '/__studio/client/locales.js';
 // لوحة «عناصر الصفحة» — الرئيسية (component/list) وأقسام الصفحات الأخرى (component/list?hooks=…)
 // بنفس واجهة محرر shiboub-twig: قائمة عناصر قابلة للسحب، إظهار/إخفاء، تكرار، حذف، مكتبة أقسام بشبكة
 // عمودين، محرر عنصر في صفحة فرعية، وهيكل صفحة (ترويسة/أقسام/تذييل) مع اختصارات المجموعات.
@@ -125,7 +126,8 @@ export const pageLabel = (key = ED.page) => pageMeta(key)?.label || key;
 /** نوع الصفحة ومعرّف عنصرها من مسار الإطار (بعد /ar|/en). */
 export function detectPage(path) {
   const u = new URL(path, location.origin);
-  const p = decodeURI(u.pathname).replace(/^\/(ar|en)(?=\/|$)/, '') || '/';
+  const locale = localeInPath(u.pathname);
+  const p = decodeURI(u.pathname).replace(locale ? new RegExp(`^/${locale}(?=/|$)`) : /^$/, '') || '/';
   for (const pg of allPages()) {
     if (pg.idPattern) {
       const m = new RegExp(pg.idPattern).exec(p + (u.search || ''));

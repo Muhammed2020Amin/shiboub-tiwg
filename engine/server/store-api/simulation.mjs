@@ -408,7 +408,7 @@ async function placeOrderHere(ident, { address = {}, payment = 'cod', lang = 'ar
     exchange_rate: { base_currency: currency, exchange_currency: currency, rate: '1.00000000' },
     currency,
     urls: { customer: `${origin}/${lang}/account/orders/${id}`, rating: null, checkout: null, tracking: [], digital_content: null },
-    status: { id: 566146469, name: lang === 'en' ? 'Under review (simulation)' : 'بإنتظار المراجعة (محاكاة)', slug: 'under_review', color: '#3b82f6', icon: 'sicon-time' },
+    status: { id: 566146469, name: lang !== 'ar' ? 'Under review (simulation)' : 'بإنتظار المراجعة (محاكاة)', slug: 'under_review', color: '#3b82f6', icon: 'sicon-time' },
     weight: null,
     tags: ['simulation'],
     payment: { status: payment === 'cod' ? 'pending' : 'paid', method: payment, reference_id: null, accepted_methods: ['cod', 'bank', 'card'] },
@@ -428,11 +428,11 @@ async function placeOrderHere(ident, { address = {}, payment = 'cod', lang = 'ar
       options: l.options,
       attachments: [],
     })),
-    shipping: view.is_require_shipping ? { id: 1, name: lang === 'en' ? 'Standard shipping (simulation)' : 'شحن عادي (محاكاة)', cost: moneyForOrder(view.real_shipping_cost), recipient: { name: `${a.first_name} ${a.last_name}`.trim(), address: `${city} — ${street}` } } : undefined,
+    shipping: view.is_require_shipping ? { id: 1, name: lang !== 'ar' ? 'Standard shipping (simulation)' : 'شحن عادي (محاكاة)', cost: moneyForOrder(view.real_shipping_cost), recipient: { name: `${a.first_name} ${a.last_name}`.trim(), address: `${city} — ${street}` } } : undefined,
     shipments: [],
     ratings: [],
     email_sent: false,
-    instructions: (view.pricing.complete ? '' : (lang === 'en' ? 'INCOMPLETE LOCAL ESTIMATE. ' : 'تقدير محلي غير مكتمل. ')) + (lang === 'en' ? 'This is a local simulated order — nothing was sent to Salla.' : 'طلب محاكاة محلي — لم يُرسل شيء إلى سلة.'),
+    instructions: (view.pricing.complete ? '' : (lang !== 'ar' ? 'INCOMPLETE LOCAL ESTIMATE. ' : 'تقدير محلي غير مكتمل. ')) + (lang !== 'ar' ? 'This is a local simulated order — nothing was sent to Salla.' : 'طلب محاكاة محلي — لم يُرسل شيء إلى سلة.'),
     simulation: true,
     pricing: structuredClone(view.pricing),
   };
@@ -735,7 +735,7 @@ route('GET', /^\/orders\/(\d+)$/, async ({ m, ident, req }) => {
 route('GET', /^\/checkout\/thank-you\/(\d+)$/, async ({ m, lang, ident }) => {
   const o = simulationDb().orders[m[1]];
   if (!o) fail(410, 'Gone');
-  const en = lang === 'en';
+  const en = lang !== 'ar';
   return ok({
     thank_you_title: en ? 'Thank you! Your simulated order was placed 🎉' : 'شكرًا لك! تم تسجيل طلب المحاكاة 🎉',
     messages: [en ? `Order #${o.reference_id} — local simulation, nothing was charged.` : `الطلب رقم ${o.reference_id} — محاكاة محلية، لم يُخصم أي مبلغ.`],

@@ -1,3 +1,4 @@
+import { localeInPath, withLocale, routeLocale, pickStoreLocale } from '/__studio/client/locales.js';
 // إطار المحرر: الشريط العلوي (الصفحات/الأجهزة/المصدر الحي/API/التوافق/السمات/التراجع/الحفظ)، تبويبات الشريط
 // الجانبي، التخاطب مع الإطار، أحداث الخادم (SSE)، ونوافذ اتصال سلة وفحص التوافق — كما في محرر Twig،
 // مع تحويل أزرار Twig الخاصة (webpack build/live-config/التوكن) إلى ما يقابلها في استوديو React.
@@ -139,7 +140,7 @@ function onFrameLocation(rawPath, dark) {
   $('#frame-loading').hidden = true;
   // path يشمل الاستعلام (/en?intended_to=…، /en/products?source=…): الحد بعد رمز اللغة قد يكون ? أو #
   // (كان (\/|$) فيُقرأ أي مسار إنجليزي باستعلام عربيًا وتنقلب لغة المحرر بصمت)
-  const lang = /^\/en(?=[/?#]|$)/.test(path) ? 'en' : 'ar';
+  const lang = localeInPath(path) || ED.lang;
   const langChanged = lang !== ED.lang;
   if (langChanged) { ED.lang = lang; paintLangRadios(); invalidatePagesList(); loadPagesList().catch(() => {}); }
   let { key, id } = detectPage(path);
@@ -164,14 +165,15 @@ function onFrameLocation(rawPath, dark) {
 
 // ───────────────────────── اللغة ─────────────────────────
 export async function setLang(lang) {
+  if (!routeLocale(lang) || (ED.languages.length && !ED.languages.some((row) => row.code === lang && row.supported))) { toast('هذه اللغة غير متاحة للمعاينة في المتجر أو المحرك', 'warn'); return; }
   if (lang === ED.lang) return;
   ED.lang = lang;
   invalidatePagesList();
   loadPagesList().catch(() => {});
   paintLangRadios();
   await flush();
-  const target = ED.path.replace(/^\/(ar|en)(?=[/?#]|$)/, `/${lang}`);
-  loadFrame(/^\/(ar|en)(?=[/?#]|$)/.test(target) ? target : `/${lang}`);
+  const target = withLocale(ED.path, lang, location.origin);
+  loadFrame(target || `/${lang}`);
   loadStoreMenus();
   rerender('home', 'menus');
 }
@@ -346,7 +348,7 @@ function wireApi() {
       const config = await api('/api-studio/mode', { method: 'POST', body: { mode, ...(storeId ? { store_id: storeId } : {}) } });
       ED.status = { ...(ED.status || {}), store_id: config.storeId, mode: config.mode };
       invalidatePagesList();
-      invalidateStoreBlocks(); clearEntityCache(); ED.storeMenus = {}; ED.storeInfo = null; ED.gallery = null; ED.sim = null;
+      invalidateStoreBlocks(); clearEntityCache(); ED.storeMenus = {}; ED.storeInfo = null; ED.languages = []; ED.gallery = null; ED.sim = null;
       $('#gallery-overlay').classList.add('hidden');
       await restoreStoreSession(config.storeId);
       await reloadStoreData();
@@ -463,16 +465,30 @@ async function resetDefaults() {
 
 // ───────────────────────── بيانات المتجر الأصلية ─────────────────────────
 export async function reloadStoreData() {
+  const storeId = ED.storeId, lang = ED.lang;
   const [storeTheme, info] = await Promise.all([
-    api(`/api-editor/store-theme?lang=${ED.lang}`).catch(() => ED.storeTheme),
-    api(`/api-editor/store-info?lang=${ED.lang}`).catch(() => null),
-    loadPagesList().catch(() => {}),
+    api(`/api-editor/store-theme?lang=${lang}`).catch(() => null),
+    api(`/api-editor/store-info?lang=${lang}`).catch(() => null),
   ]);
+  if (ED.storeId !== storeId || ED.lang !== lang || (info && info.store_id !== storeId)) return;
   ED.storeTheme = storeTheme || ED.storeTheme;
   ED.storeInfo = info;
+  ED.languages = info?.language_details || [];
+  const selected = pickStoreLocale(ED.languages, ED.lang);
+  if (selected !== ED.lang) {
+    ED.lang = selected; ED.path = withLocale(ED.path, selected, location.origin) || `/${selected}`;
+    invalidatePagesList();
+    const localizedTheme = await api(`/api-editor/store-theme?lang=${selected}`).catch(() => null);
+    if (ED.storeId !== storeId || ED.lang !== selected) return;
+    ED.storeTheme = localizedTheme || ED.storeTheme;
+  }
+  paintLangRadios();
+  await loadPagesList().catch(() => {});
+  if (ED.storeId !== storeId || ED.lang !== selected) return;
   applyBranding();
   rerender('design', 'home', 'menus');
 }
+
 export function applyBranding() {
   const name = (ED.theme?.name && (ED.theme.name.ar || ED.theme.name)) || 'الثيم';
   $('#meta-theme-name').textContent = `محرر ${name}`;

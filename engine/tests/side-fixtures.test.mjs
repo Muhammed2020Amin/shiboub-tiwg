@@ -14,7 +14,7 @@ const engine = fileURLToPath(new URL('../', import.meta.url));
 test('side-endpoint fallbacks: pattern reuse, empty shapes, strict non-side paths', async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-side-fixtures-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
-  fs.cpSync(path.join(engine, 'server'), path.join(tmp, 'server'), { recursive: true });
+  for (const name of ['server', 'client']) fs.cpSync(path.join(engine, name), path.join(tmp, name), { recursive: true });
   fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
   fs.mkdirSync(path.join(tmp, 'data', 'fixtures'), { recursive: true });
 

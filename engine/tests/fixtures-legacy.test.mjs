@@ -13,7 +13,7 @@ const engine = fileURLToPath(new URL('../', import.meta.url));
 test('legacy fixtures serve mock as last resort; live fallback and scope isolation stay strict', async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-fixtures-legacy-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
-  fs.cpSync(path.join(engine, 'server'), path.join(tmp, 'server'), { recursive: true });
+  for (const name of ['server', 'client']) fs.cpSync(path.join(engine, name), path.join(tmp, name), { recursive: true });
   fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
   fs.mkdirSync(path.join(tmp, 'data', 'fixtures'), { recursive: true });
 

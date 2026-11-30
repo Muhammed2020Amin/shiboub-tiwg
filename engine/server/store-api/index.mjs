@@ -45,7 +45,7 @@ export function logRequest(entry) {
 }
 
 const langOf = (req, url) =>
-  (url.searchParams.get('lang') || String(req.headers.lang || req.headers['accept-language'] || '').split(/[,;-]/)[0] || 'ar')
+  (url.searchParams.get('lang') || String(req.headers.lang || req.headers['accept-language'] || '').split(/[,;]/)[0] || 'ar')
     .trim()
     .toLowerCase();
 

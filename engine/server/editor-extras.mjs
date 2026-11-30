@@ -5,6 +5,9 @@
 //   GET  /api-editor/gallery       معرض الصور: المرفوعات + صور المتجر المحفوظة (fixtures)
 //   GET  /api-editor/icons         أسماء أيقونات سلة (sicon-*) من خط المحرر المحلي
 //   GET  /api-editor/compat        فحص توافق: المحرك الرسمي + تسجيل المكوّنات + الإعدادات + الحالة
+import { storeLanguages } from '../client/locales.js';
+import { storefrontIdentity } from './store-api/storefront-links.mjs';
+import { loadStudioConfig } from './config.mjs';
 import { discoverPreviewCatalog } from './preview-catalog.mjs';
 import { themeRoutes } from './routes-list.mjs';
 import { ENGINE_HEADERS } from './store-api/upstream.mjs';
@@ -111,10 +114,10 @@ export async function storePages(lang, options) {
 }
 
 // ───────────────────────── بيانات المتجر الأصلية ─────────────────────────
-async function rawApi(apiPath, lang) {
-  const r = await fetch(`${INTERNAL_API_BASE}${apiPath}`, { headers: { ...ENGINE_HEADERS, 'x-studio-raw': '1', 'accept-language': lang, lang } });
+async function rawApi(apiPath, lang, storeId = loadStudioConfig().storeId) {
+  const r = await fetch(`${INTERNAL_API_BASE}${apiPath}`, { headers: { ...ENGINE_HEADERS, 'x-studio-store': storeId, 'x-studio-raw': '1', 'accept-language': lang, lang } });
   const json = await r.json().catch(() => ({}));
-  return { ok: r.ok, status: r.status, json };
+  return { ok: r.ok, status: r.status, json, storeId };
 }
 
 /** عناصر سلة ← شكل المحرر المختصر {id,title,url,target?,image?,children}. */
@@ -131,16 +134,20 @@ function fromSallaMenu(items) {
 
 export async function storeMenus(lang) {
   const [header, footer] = await Promise.all([rawApi(`/menus/header?lang=${lang}`, lang), rawApi(`/menus/footer?lang=${lang}`, lang)]);
-  return { lang, header: fromSallaMenu(header.json?.data), footer: fromSallaMenu(footer.json?.data) };
+  return { store_id: header.storeId, lang, header: fromSallaMenu(header.json?.data), footer: fromSallaMenu(footer.json?.data) };
 }
 
 export async function storeInfo(lang) {
-  const { json } = await rawApi(
+  const { json, ok, storeId } = await rawApi(
     '/store/settings?include%5B%5D=store&include%5B%5D=theme&include%5B%5D=settings&include%5B%5D=languages&include%5B%5D=currencies',
     lang,
   );
   const s = json?.data?.store || {};
+  if (!ok || String(s.id) !== storeId) throw Object.assign(new Error('تعذر التحقق من هوية المتجر لبيانات المحرر'), { statusCode: 503 });
+  const languages = storeLanguages(json?.data?.languages);
   return {
+    store_id: storeId,
+    identity: storefrontIdentity(s, storeId),
     id: s.id,
     name: s.name || '',
     description: s.description || '',
@@ -150,7 +157,9 @@ export async function storeInfo(lang) {
     contacts: s.contacts && typeof s.contacts === 'object' ? s.contacts : {},
     apps: s.apps && typeof s.apps === 'object' ? s.apps : {},
     url: s.url,
-    languages: Array.isArray(json?.data?.languages) ? json.data.languages.map((l) => l.code || l.iso_code || l).filter(Boolean) : ['ar', 'en'],
+    languages: languages.map((row) => row.code),
+    language_details: languages,
+    languages_available: languages.length > 0,
   };
 }
 
@@ -344,7 +353,7 @@ export async function compat() {
 
   // 8) تعديلات البيانات المحلية (القوائم/الهوية) لن تُنشر مع الثيم
   const storeEdits = [];
-  for (const t of ['header', 'footer']) for (const l of ['ar', 'en']) if (Array.isArray(saved.menus?.[t]?.[l])) storeEdits.push(`قائمة ${t === 'header' ? 'الهيدر' : 'الفوتر'} (${l}) معدّلة محليًا — تُدار في لوحة سلة ← القوائم`);
+  for (const t of ['header', 'footer']) for (const l of Object.keys(saved.menus?.[t] || {})) if (Array.isArray(saved.menus?.[t]?.[l])) storeEdits.push(`قائمة ${t === 'header' ? 'الهيدر' : 'الفوتر'} (${l}) معدّلة محليًا — تُدار في لوحة سلة ← القوائم`);
   if (Object.keys(saved.store || {}).length) storeEdits.push(`هوية المتجر معدّلة محليًا (${Object.keys(saved.store).join('، ')}) — تُدار في لوحة سلة ← إعدادات المتجر`);
   add('تعديلات بيانات المتجر محلية فقط (لا تُرفع مع الثيم)', storeEdits, 'الاستوديو لا يكتب إلى سلة أبدًا', { warnOnly: true });
 

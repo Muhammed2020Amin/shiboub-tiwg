@@ -1,3 +1,4 @@
+import { storeLanguages, routeLocale, FALLBACK_LOCALE } from '../client/locales.js';
 // المزامنة الحية مع متجر سلة (قراءة فقط — لا يُكتب شيء إلى سلة أبدًا).
 //
 // الفكرة: بيانات الاستوديو المحلية = ردود Store API الخام محفوظة كـ fixtures (مفتاحها الطلب نفسه).
@@ -111,7 +112,7 @@ export async function diagnose() {
 }
 
 /** يبدأ المزامنة في الخلفية. يرمي { statusCode } إن كانت جارية أو الاتصال غير متاح. */
-export async function startSync({ lang = 'ar', extraLangs = ['en'] } = {}) {
+export async function startSync({ lang, extraLangs = [] } = {}) {
   if (active || starting) throw Object.assign(new Error('مزامنة جارية بالفعل'), { statusCode: 409 });
   starting = true;
   try {
@@ -124,14 +125,23 @@ export async function startSync({ lang = 'ar', extraLangs = ['en'] } = {}) {
     // Explicit sync reads upstream even when the selected browsing mode is mock.
     // Fresh, store-pinned discovery is separate from the editor cache and never writes to Salla.
     const discover = createPreviewCatalog({ read: (config, locale, route) => readPreviewSource({ ...config, mode: 'live' }, locale, route) });
-    const catalogs = await Promise.all([...new Set([lang, ...extraLangs])].map((locale) => discover(locale)));
+    const languageSettings = await readPreviewSource({ ...cfg, mode: 'live' }, lang || FALLBACK_LOCALE, '/store/settings?include[]=store&include[]=languages');
+    if (languageSettings.status < 200 || languageSettings.status >= 300 || String(languageSettings.body?.data?.store?.id) !== cfg.storeId)
+      throw Object.assign(new Error('تعذر التحقق من لغات المتجر قبل المزامنة'), { statusCode: 503 });
+    const languages = storeLanguages(languageSettings.body?.data?.languages);
+    const requested = lang ? [lang, ...extraLangs] : languages.filter((row) => row.supported).map((row) => row.code);
+    if (requested.some((locale) => !routeLocale(locale))) throw Object.assign(new Error('Unsupported sync language'), { statusCode: 400 });
+    if (!lang && languages.length && !requested.length) throw Object.assign(new Error('لا توجد لغة متجر مدعومة في المحرك المثبت'), { statusCode: 422 });
+    const locales = [...new Set((requested.length ? requested : [FALLBACK_LOCALE]).map(routeLocale))];
+    const catalogs = await Promise.all(locales.map((locale) => discover(locale)));
     const current = loadStudioConfig();
     if (current.storeId !== cfg.storeId || current.mode !== cfg.mode)
       throw Object.assign(new Error('تغيّر المتجر قبل بدء المزامنة — أعد المحاولة'), { statusCode: 409 });
     const { routes: unique, skipped: unavailable } = previewRoutePlan(catalogs);
+    for (const row of languages.filter((row) => !row.supported)) unavailable.push({ type: 'language', lang: row.code, reason: 'لغة المتجر غير مدعومة في المحرك المثبت' });
     const backup = backupFixtures();
     active = { token: crypto.randomBytes(24).toString('hex'), saved: new Set(), skipped: 0, storeId: cfg.storeId, mode: cfg.mode };
-    update({ state: 'running', id: backup, store_id: cfg.storeId, store_name: probe.store?.name ?? null, started_at: new Date().toISOString(), finished_at: null, total: unique.length, unavailable, done: 0, current: null, saved: 0, errors: [], backup, reason: null }, true);
+    update({ state: 'running', languages: locales, languages_available: languages.length > 0, id: backup, store_id: cfg.storeId, store_name: probe.store?.name ?? null, started_at: new Date().toISOString(), finished_at: null, total: unique.length, unavailable, done: 0, current: null, saved: 0, errors: [], backup, reason: null }, true);
     runCrawl(unique).catch((err) => update({ state: 'failed', reason: String(err?.message || err) }, true));
     return progress;
   } finally { starting = false; }

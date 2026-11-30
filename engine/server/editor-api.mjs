@@ -1,3 +1,4 @@
+import { localeCode, FALLBACK_LOCALE } from '../client/locales.js';
 // ‎/api-editor/*‎ — واجهة محرر الاستوديو (نظير ‎/api-editor/*‎ في shiboub-twig server.mjs)
 // + ‎/editor‎ (ملفات المحرر الثابتة) + ‎/__studio/uploads/*‎ (الصور المرفوعة).
 //
@@ -197,6 +198,15 @@ export function editorStats() {
 }
 
 // نفس include[] التي يطلبها المحرك (api/store) — التجهيزات مفهرسة بالاستعلام، والرد بدونها ناقص (بلا theme.settings/font).
+
+function editorLang(url) {
+  const value = url.searchParams.get('lang');
+  if (value == null || value === '') return FALLBACK_LOCALE;
+  const code = localeCode(value);
+  if (!code) throw Object.assign(new Error('Invalid editor language'), { statusCode: 400 });
+  return code;
+}
+
 const SETTINGS_INCLUDE = ['currencies', 'external_services', 'languages', 'payments', 'product_widgets', 'rating', 'ratings', 'settings', 'store', 'theme', 'theme_settings', 'user']
   .map((x) => `include%5B%5D=${x}`)
   .join('&');
@@ -351,8 +361,8 @@ export async function handleEditorApi(req, res, url) {
 
     if (p === '/store-theme' && req.method === 'GET') {
       // قيم المتجر قبل طبقة المحرر: لعرض «قيمة المتجر» بجانب كل إعداد وزر «استرجاع».
-      const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'ar';
-      const r = await fetch(`${INTERNAL_API_BASE}/store/settings?${SETTINGS_INCLUDE}`, { headers: { 'x-studio-raw': '1', 'accept-language': lang, lang } });
+      const lang = editorLang(url);
+      const r = await fetch(`${INTERNAL_API_BASE}/store/settings?${SETTINGS_INCLUDE}`, { headers: { 'x-studio-store': storeId, 'x-studio-raw': '1', 'accept-language': lang, lang } });
       const json = await r.json().catch(() => ({}));
       const t = json?.data?.theme || {};
       return sendJson(res, r.ok ? 200 : r.status, {
@@ -365,7 +375,7 @@ export async function handleEditorApi(req, res, url) {
     }
 
     if (p === '/store-blocks' && req.method === 'GET') {
-      const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'ar';
+      const lang = editorLang(url);
       // ترويسات المحرك كاملة (ENGINE_HEADERS) — سلة تعيد شكل React (حقول المكوّن مسطّحة، features…) لا شكل Twig ({component:{…}}).
       const hook = url.searchParams.get('hooks');
       const qs = new URLSearchParams();
@@ -374,18 +384,18 @@ export async function handleEditorApi(req, res, url) {
         for (const k of ['product_id', 'category_id', 'page_id']) if (url.searchParams.get(k)) qs.set(k, url.searchParams.get(k));
       }
       const r = await fetch(`${INTERNAL_API_BASE}/component/list${hook ? `?${qs}` : ''}`, {
-        headers: { ...ENGINE_HEADERS, 'x-studio-raw': '1', 'accept-language': lang, lang },
+        headers: { ...ENGINE_HEADERS, 'x-studio-store': storeId, 'x-studio-raw': '1', 'accept-language': lang, lang },
       });
       const json = await r.json().catch(() => ({}));
       return sendJson(res, r.ok ? 200 : r.status, { blocks: Array.isArray(json.data) ? json.data : [] });
     }
 
-    if (p === '/pages' && req.method === 'GET') return sendJson(res, 200, await storePages(url.searchParams.get('lang') || 'ar', { fresh: url.searchParams.get('fresh') === '1' }));
+    if (p === '/pages' && req.method === 'GET') return sendJson(res, 200, await storePages(editorLang(url), { fresh: url.searchParams.get('fresh') === '1' }));
     if (p === '/store-menus' && req.method === 'GET') {
-      return sendJson(res, 200, await storeMenus(url.searchParams.get('lang') === 'en' ? 'en' : 'ar'));
+      return sendJson(res, 200, await storeMenus(editorLang(url)));
     }
     if (p === '/store-info' && req.method === 'GET') {
-      return sendJson(res, 200, await storeInfo(url.searchParams.get('lang') === 'en' ? 'en' : 'ar'));
+      return sendJson(res, 200, await storeInfo(editorLang(url)));
     }
     if (p === '/gallery' && req.method === 'GET') return sendJson(res, 200, { store_id: storeId, items: gallery(storeId) });
     if (p === '/icons' && req.method === 'GET') return sendJson(res, 200, { icons: icons() });

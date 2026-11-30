@@ -1,3 +1,5 @@
+import { withLocale } from '/__studio/client/locales.js';
+import { localizeStorefrontLink } from '/__studio/client/storefront-url.js';
 // النواة المشتركة لمحرر الاستوديو (React) — الحالة، المسودة، التراجع/الإعادة، الحفظ، والتخاطب مع الإطار.
 //
 // نموذج الحالة (يطابق theme-state.mjs على الخادم):
@@ -133,6 +135,7 @@ export const ED = {
   settingsRaw: [],
   componentsRaw: [],
   storeTheme: { settings: {}, color: {}, font: null },
+  languages: [],
   storeInfo: null,     // /api-editor/store-info (الأصل قبل طبقة الاستوديو)
   storeMenus: {},      // lang → {header, footer} (الأصل من سلة)
   storeBlocks: {},     // مفتاح النطاق → كتل المتجر (component/list) للرئيسية/المواضع
@@ -398,11 +401,8 @@ export function postToFrame(message) {
 /** مسار محلي من رابط سلة/المتجر: يحذف الأصل وبادئة dev-xxxx ويطبّق لغة المعاينة. */
 export function localPath(url) {
   if (!url) return null;
-  let p;
-  try { p = new URL(String(url), location.origin).pathname; } catch { return null; }
-  p = p.replace(/\/dev-[a-z0-9]+(?=\/|$)/i, '');
-  if (!/^\/(ar|en)(\/|$)/.test(p)) p = `/${ED.lang}${p === '/' ? '' : p}`;
-  return p.replace(/^\/(ar|en)(?=\/|$)/, `/${ED.lang}`);
+  const value = localizeStorefrontLink(String(url), ED.storeInfo?.identity);
+  return withLocale(value, ED.lang, location.origin);
 }
 
 /** طلب مباشر لواجهة المتجر المحلية (كما يطلبها المحرك: شكل React). */
