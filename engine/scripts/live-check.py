@@ -25,6 +25,7 @@ def get(path):
     req = urllib.request.Request(API + path, headers={'x-forwarded-host': 'studio.test:5180'})
     return json.loads(urllib.request.urlopen(req).read())
 
+H['x-studio-store'] = str(get('/api-studio/status')['store_id'])
 blocks = get('/api-editor/store-blocks?lang=ar')['blocks']
 layout = [{'id': f'b-{i:02d}', 'path': b['path'], 'fields': {k: v for k, v in b.items() if k != 'path'}} for i, b in enumerate(blocks)]
 

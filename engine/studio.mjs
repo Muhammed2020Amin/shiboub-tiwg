@@ -25,7 +25,7 @@ import { installHtmlRewrite } from './server/html-rewrite.mjs';
 import { installCompression } from './server/compression.mjs';
 import { registerOverlay } from './server/store-api/overlays.mjs';
 import { themeSettingsOverlay, homeLayoutOverlay, hookBlocksOverlay, menusOverlay } from './server/store-api/theme-overlay.mjs';
-import { installDraftFetch, refreshSchema } from './server/theme-state.mjs';
+import { initializeStoreState, installDraftFetch, refreshSchema } from './server/theme-state.mjs';
 import { handleEditorApi, isEditorApiRequest, serveEditorStatic } from './server/editor-api.mjs';
 import { createViteHost } from './server/vite-host.mjs';
 import { createSsrHandler, publicOrigin } from './server/ssr-runtime.mjs';
@@ -49,6 +49,7 @@ if (major < 22 || (major === 22 && minor < 22)) {
 }
 
 const studio = loadStudioConfig();
+initializeStoreState();
 
 // سجلات تتبّع المحرك الرسمي في وضع التطوير (HomeComponentRenderer RENDER/MOUNT لكل قسم في كل طلب SSR)
 // تُغرق سجل الاستوديو وتخفي ما يهم. لا نعدّل المحرك — نرشّحها من الطرفية فقط (STUDIO_VERBOSE=1 يعيدها).
@@ -161,7 +162,7 @@ const server = http.createServer(async (req, res) => {
       return res.end('الاستوديو يبدأ… أعد التحميل بعد ثوانٍ');
     }
     // الـ origin الداخلي (apiBase + store.api + store.url) ← origin الزائر العام، مطلقًا.
-    const runtimeConfig = JSON.stringify({ mode: loadStudioConfig().mode });
+    const runtimeConfig = JSON.stringify({ mode: loadStudioConfig().mode, storeId: loadStudioConfig().storeId });
     // تعليق تعريف <salla-social-share> من الـ SDK حتى ترطيب محتوى الصفحة الحالية:
     // الـ SDK يُعرّف العنصر عند تحميل وحدته (~250ms) ويُعيد كتابة أبناءه (يزيل مرساة
     // <span slot="widget"> من SSR) قبل أن يصل React إلى الترطيب، فيفشل ترطيب صفحة

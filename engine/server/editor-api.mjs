@@ -18,9 +18,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { DATA_DIR, DEV_ROOT, INTERNAL_API_BASE, EXTRA_HOSTS, abcPublicHost } from './config.mjs';
+import { DATA_DIR, DEV_ROOT, INTERNAL_API_BASE, loadStudioConfig, EXTRA_HOSTS, abcPublicHost } from './config.mjs';
 import {
   DRAFT_HEADER,
+  STORE_HEADER,
   discardDraft,
   draftInfo,
   effectiveState,
@@ -180,7 +181,7 @@ export function openEvents(req, res) {
     connection: 'keep-alive',
     'x-accel-buffering': 'no',
   });
-  res.write(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ revision: savedMeta().revision, clients: sseClients.size + 1 })}\n\n`);
+  res.write(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ ...savedMeta(), clients: sseClients.size + 1 })}\n\n`);
   sseClients.add(res);
   // انقطاع العميل (إغلاق تبويب، إعادة تحميل، شبكة) — بلا معالج خطأ يُصبح استثناءً غير معالَج يُسقط الاستوديو.
   const drop = () => sseClients.delete(res);
@@ -263,46 +264,65 @@ export async function handleEditorApi(req, res, url) {
       });
     }
 
+    const scopedRoutes = new Set(['/state', '/preview-state', '/discard', '/save', '/reset', '/export', '/import']);
+    const storeId = String(loadStudioConfig().storeId);
+    const assertStore = () => {
+      const expected = req.headers[STORE_HEADER] || url.searchParams.get('store_id');
+      if (!expected && req.method !== 'GET' && req.method !== 'HEAD')
+        throw Object.assign(new Error('Store context required: x-studio-store'), { statusCode: 428 });
+      if ((expected && String(expected) !== storeId) || String(loadStudioConfig().storeId) !== storeId)
+        throw Object.assign(new Error('تغيّر المتجر؛ أعد تحميل حالته قبل تعديلها'), { statusCode: 409 });
+    };
+    if (scopedRoutes.has(p)) assertStore();
+
     if (p === '/state' && req.method === 'GET') {
       const draftId = url.searchParams.get('draft');
       return sendJson(res, 200, {
-        saved: loadSaved(),
-        revision: savedMeta().revision,
-        draft: draftId ? draftInfo(draftId) : null,
-        effective: effectiveState(draftId),
+        store_id: storeId,
+        saved: loadSaved(storeId),
+        revision: savedMeta(storeId).revision,
+        draft: draftId ? draftInfo(draftId, storeId) : null,
+        effective: effectiveState(draftId, storeId),
       });
     }
 
     if (p === '/preview-state' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      return sendJson(res, 200, updateDraft(body));
+      assertStore();
+      return sendJson(res, 200, updateDraft({ ...body, storeId }));
     }
 
     if (p === '/discard' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      return sendJson(res, 200, discardDraft(String(body.draftId || '')));
+      assertStore();
+      return sendJson(res, 200, discardDraft(String(body.draftId || ''), storeId));
     }
 
     if (p === '/save' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      return sendJson(res, 200, saveState(body.state || {}, { draftId: body.draftId }));
+      assertStore();
+      return sendJson(res, 200, saveState(body.state || {}, { draftId: body.draftId, storeId }));
     }
 
     if (p === '/reset' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      return sendJson(res, 200, resetState({ settings: body.settings !== false, layout: body.layout !== false, store: body.store === true }));
+      assertStore();
+      return sendJson(res, 200, resetState({ storeId, settings: body.settings !== false, layout: body.layout !== false, store: body.store === true }));
     }
 
     if (p === '/export' && req.method === 'GET') {
-      res.setHeader('content-disposition', 'attachment; filename="studio-theme-state.json"');
-      return sendJson(res, 200, { version: 1, exportedAt: new Date().toISOString(), state: loadSaved() });
+      res.setHeader('content-disposition', `attachment; filename="studio-theme-state-${storeId}.json"`);
+      return sendJson(res, 200, { version: 2, store_id: storeId, exportedAt: new Date().toISOString(), state: loadSaved(storeId) });
     }
 
     if (p === '/import' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const state = body.state || body;
       validateState(state);
-      return sendJson(res, 200, saveState(state));
+      assertStore();
+      if (body.store_id && String(body.store_id) !== storeId && body.allow_copy !== true)
+        return sendJson(res, 409, { error: 'Cross-store import requires explicit allow_copy' });
+      return sendJson(res, 200, saveState(state, { storeId }));
     }
 
     if (p === '/upload' && req.method === 'POST') {

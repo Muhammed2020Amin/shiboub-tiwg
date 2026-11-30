@@ -94,6 +94,8 @@ export function h(tag, attrs = {}, ...children) {
 }
 
 export async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
+  if (/^\/api-editor\/(state|preview-state|discard|save|reset|export|import)(?:[/?]|$)/.test(path) && ED.storeId)
+    headers = { 'x-studio-store': ED.storeId, ...headers };
   const res = await fetch(path, {
     method,
     headers: raw ? headers : body !== undefined ? { 'content-type': 'application/json', ...headers } : headers,
@@ -140,6 +142,7 @@ export const ED = {
   state: null,
   lastSentJson: '',
   draftId: null,
+  storeId: null, // Immutable state context until restoreStoreSession adopts a different store.
   revision: 0,
   sending: false,
   error: null,
@@ -164,6 +167,53 @@ export function rerender(...names) {
 }
 
 export const isDirty = () => JSON.stringify(ED.state) !== ED.savedJson;
+
+// A per-tab, per-store draft identity; never reuse the legacy global key for every store.
+export function storeDraftId(storeId) {
+  const key = `${DRAFT_KEY}:${storeId}`;
+  let id;
+  try {
+    id = sessionStorage.getItem(key);
+    if (!id) {
+      const legacy = sessionStorage.getItem(DRAFT_KEY);
+      if (/^[a-zA-Z0-9_-]{16,80}$/.test(legacy || '')) id = legacy;
+      sessionStorage.removeItem(DRAFT_KEY); // one-time migration to the first explicitly loaded store
+    }
+  } catch {}
+  if (!/^[a-zA-Z0-9_-]{16,80}$/.test(id || '')) id = randomId('ed_');
+  try { sessionStorage.setItem(key, id); } catch {}
+  return id;
+}
+export function rememberStoreSession() {
+  if (!ED.storeId || !ED.state || !ED.saved) return;
+  try {
+    const key = `studio:recovery:${ED.storeId}`;
+    if (isDirty() || JSON.stringify(ED.state) !== ED.lastSentJson) sessionStorage.setItem(key, JSON.stringify({ store_id: ED.storeId, draftId: ED.draftId, state: ED.state }));
+    else sessionStorage.removeItem(key);
+  } catch { /* Server drafts remain available if browser storage quota/privacy policy forbids recovery. */ }
+}
+function adoptStoreSession(storeId, draftId, response) {
+  if (String(response.store_id) !== String(storeId)) throw new Error('Editor store identity mismatch');
+  ED.storeId = String(storeId); ED.draftId = draftId;
+  ED.saved = clone(response.saved); ED.savedJson = JSON.stringify(response.saved);
+  ED.state = clone(response.effective); ED.lastSentJson = JSON.stringify(response.effective);
+  ED.revision = response.draft?.revision || 0;
+  try {
+    const recovery = JSON.parse(sessionStorage.getItem(`studio:recovery:${storeId}`) || 'null');
+    if (recovery?.store_id === ED.storeId && recovery.draftId === draftId && isPlain(recovery.state)) ED.state = recovery.state;
+  } catch {}
+  ED.history = []; ED.future = []; lastSnap = { key: null, at: 0 }; paintUndo();
+  ED.error = null; updateStatus(); rememberStoreSession();
+  if (JSON.stringify(ED.state) !== ED.lastSentJson) schedulePush();
+}
+export async function restoreStoreSession(storeId) {
+  clearTimeout(pushTimer);
+  await mutationQueue; // Old requests settle before a new store can supply state to the editor.
+  const draftId = storeDraftId(storeId);
+  const response = await api(`/api-editor/state?draft=${encodeURIComponent(draftId)}`, { headers: { 'x-studio-store': String(storeId) } });
+  adoptStoreSession(String(storeId), draftId, response);
+  return response;
+}
 
 // ───────────────────────── التراجع/الإعادة ─────────────────────────
 // لقطة لكل تعديل، مع دمج الكتابة المتتابعة في الحقل نفسه (مفتاح + أقل من 900ms) في خطوة واحدة.
@@ -210,6 +260,7 @@ export function commit(mutator, { render = [], key = null, history = true } = {}
   afterChange(render);
 }
 function afterChange(render) {
+  rememberStoreSession();
   ED.error = null;
   updateStatus();
   schedulePush();
@@ -247,7 +298,7 @@ export function push() {
   if (pushTask) return pushTask;
   pushTask = enqueueMutation(async () => {
     const json = JSON.stringify(ED.state);
-    if (json === ED.lastSentJson) return;
+    if (json === ED.lastSentJson) { ED.error = null; return; }
     ED.sending = true;
     updateStatus();
     try {
@@ -256,6 +307,7 @@ export function push() {
       if (r.stale) ED.revision = r.revision;
       ED.lastSentJson = json;
       ED.error = null;
+      rememberStoreSession();
     } catch (err) {
       ED.error = err.message;
       toast('تعذر تحديث المعاينة: ' + err.message, 'error');
@@ -293,6 +345,7 @@ export function save() {
       ED.savedJson = JSON.stringify(ED.saved);
       ED.lastSentJson = ED.savedJson;
       ED.error = null;
+      rememberStoreSession();
       toast('تم حفظ التعديلات ✓ — engine/data', 'success');
       updateStatus(isDirty() ? 'حُفظت النسخة المرسلة؛ توجد تعديلات أحدث' : 'تم الحفظ');
       if (isDirty()) schedulePush();
@@ -331,6 +384,7 @@ export const frame = () => $('#preview-frame');
 export function withDraft(path) {
   const u = new URL(path, location.origin);
   u.searchParams.set('_draft', ED.draftId);
+  if (ED.storeId) u.searchParams.set('_store', ED.storeId);
   return u.pathname + u.search + u.hash;
 }
 export function loadFrame(path) {

@@ -23,7 +23,8 @@
     "check:editor": "python3 scripts/editor-check.py",
     "check:sim": "python3 scripts/sim-check.py",
     "screenshots": "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright python3 scripts/screenshots.py && PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright python3 scripts/make-album.py",
-    "check:pages": "python3 scripts/preview-pages-check.py"
+    "check:pages": "python3 scripts/preview-pages-check.py",
+    "check:store-state": "python3 scripts/store-state-check.py"
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.3.5",

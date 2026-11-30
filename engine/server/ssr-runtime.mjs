@@ -23,10 +23,10 @@ const DEV_REFRESH_COOKIE = 'twilight_dev_refresh';
 const DEV_REFRESH_RE = /(?:^|;\s*)twilight_dev_refresh=[^;]*/g;
 
 /** قيمة الكوكي: الوضع + المتجر + مراجعة الحالة المحفوظة + مراجعة المسودة (إن وُجدت). */
-export function devRefreshToken(draftId) {
-  const d = draftId ? draftInfo(draftId) : null;
-  const { mode, storeId } = loadStudioConfig();
-  return `${mode}:${storeId}:${savedMeta().revision}${d ? `.${draftId}.${d.revision}` : ''}`;
+export function devRefreshToken(draftId, config = loadStudioConfig()) {
+  const { mode, storeId } = config;
+  const d = draftId ? draftInfo(draftId, storeId) : null;
+  return `${mode}:${storeId}:${savedMeta(storeId).revision}${d ? `.${draftId}.${d.revision}` : ''}`;
 }
 
 /** يضبط الكوكي داخل ترويسة cookie (يستبدل أي قيمة سابقة له). */
@@ -143,16 +143,22 @@ export function createSsrHandler(vite) {
   if (!serverEnv?.runner) throw new Error('بيئة Vite «ssr» ليست RunnableDevEnvironment — هل بقيت إضافة workerd؟');
   return async function handleSsr(req, res) {
     // مسودة المحرر لهذه الصفحة (?_draft= أو x-studio-draft) تنتقل لكل fetch داخلي عبر ALS.
-    const draftId = draftIdFromRequest(req, new URL(req.url || '/', 'http://studio.local'));
+    const config = loadStudioConfig();
+    const pageUrl = new URL(req.url || '/', 'http://studio.local');
+    if (pageUrl.searchParams.has('_store') && pageUrl.searchParams.get('_store') !== config.storeId) {
+      res.writeHead(409, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end('Store context changed; reload the editor');
+    }
+    const draftId = draftIdFromRequest(req, pageUrl);
     // كوكي تحديث الإعدادات مشتقٌّ من مراجعة الحالة: يُبطل كاش المحرك عند كل تعديل (انظر الأعلى).
-    const cookie = withDevRefreshCookie(req.headers.cookie, devRefreshToken(draftId));
+    const cookie = withDevRefreshCookie(req.headers.cookie, devRefreshToken(draftId, config));
     const webReq = toWebRequest(req, res, cookie);
     // هوية زائر المحاكاة (كوكي) وجلسة المزامنة (ترويسة من زاحف المزامنة الداخلي) تنتقلان كذلك.
     const simId = simIdFromCookie(req.headers.cookie);
     const syncToken = typeof req.headers['x-studio-sync'] === 'string' ? req.headers['x-studio-sync'] : null;
     try {
       const mod = await serverEnv.runner.import(SERVER_ENTRY);
-      await requestContext.run({ draftId, simId, syncToken }, async () => {
+      await requestContext.run({ storeId: config.storeId, draftId, simId, syncToken }, async () => {
         const webRes = await mod.default.fetch(webReq, workerEnv(), executionContext());
         await sendWebResponse(res, webRes, publicOrigin(req));
       });

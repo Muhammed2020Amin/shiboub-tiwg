@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const source = fs.readFileSync(new URL('../client/studio-client.js', import.meta.url), 'utf8');
 const section = source.slice(source.indexOf('let refreshTimer = null;'), source.indexOf('// ───────────── 4)'));
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
-function harness(invalidate, draft = null, queryClient = {}) {
+function harness(invalidate, draft = null, queryClient = {}, storeId = undefined) {
   const messages = [], timers = new Map(), listeners = {};
   let timerId = 0;
   class EventSource {
@@ -18,7 +18,7 @@ function harness(invalidate, draft = null, queryClient = {}) {
     readyRouter: async () => ({ options: { context: { queryClient } }, invalidate }),
     post: (m) => messages.push(m), currentPath: () => '/ar', performance,
     console: { warn() {} }, EventSource, myDraft: () => draft,
-    runtime: { mode: 'live' }, patchSdkConfig() {}, window: { addEventListener() {} },
+    runtime: { mode: 'live', storeId }, patchSdkConfig() {}, window: { addEventListener() {} },
     setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },
   });
@@ -94,4 +94,15 @@ test('refresh removes detached store/home/menu caches but preserves active obser
     assert.equal(remove(observed), false); assert.equal(invalidate(observed), true);
   }
   assert.equal(remove({ queryKey: ['products'] }), false);
+});
+
+
+test('SSE ignores another store even when the draft ID and revisions are identical', () => {
+  const h = harness(async () => {}, 'same-draft', {}, '111');
+  h.emit({ scope: 'draft', store_id: '222', draftId: 'same-draft', revision: 9 });
+  h.emit({ scope: 'saved', store_id: '222', draftId: 'same-draft', revision: 9 });
+  h.emit({ scope: 'saved', draftId: 'same-draft', revision: 9 });
+  assert.equal(h.timerCount, 0);
+  h.emit({ scope: 'draft', store_id: '111', draftId: 'same-draft', revision: 9 });
+  assert.equal(h.timerCount, 1);
 });

@@ -144,6 +144,10 @@ export async function handleStoreApi(req, res, url) {
   }
   const started = Date.now();
   const { mode, storeId } = loadStudioConfig();
+  if (req.headers['x-studio-store'] && String(req.headers['x-studio-store']) !== storeId) {
+    req.resume?.();
+    return send(res, 409, { status: 409, success: false, error: { code: 'STUDIO_STORE_CHANGED', message: 'Store context changed; reload the editor' } });
+  }
   const apiPath = url.pathname.slice(API_PREFIX.length) || '/';
   const lang = langOf(req, url);
   const generation = cacheGeneration;

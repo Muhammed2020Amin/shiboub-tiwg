@@ -1,7 +1,7 @@
 // إطار المحرر: الشريط العلوي (الصفحات/الأجهزة/المصدر الحي/API/التوافق/السمات/التراجع/الحفظ)، تبويبات الشريط
 // الجانبي، التخاطب مع الإطار، أحداث الخادم (SSE)، ونوافذ اتصال سلة وفحص التوافق — كما في محرر Twig،
 // مع تحويل أزرار Twig الخاصة (webpack build/live-config/التوكن) إلى ما يقابلها في استوديو React.
-import { $, $$, h, esc, ED, MSG, api, toast, frame, loadFrame, withDraft, postToFrame, flush, save, undo, redo, discard, isDirty, clone, rerender, updateStatus, commit, labelRow } from './core.js';
+import { $, $$, h, esc, ED, MSG, api, toast, frame, loadFrame, withDraft, postToFrame, flush, save, undo, redo, discard, isDirty, clone, rerender, updateStatus, commit, labelRow, rememberStoreSession, restoreStoreSession } from './core.js';
 import { confirmDialog } from './dialogs.js';
 import { sidebar, sidebarPage, setSidebarCollapsed } from './sidebar.js';
 import { detectPage, pageMeta, pageLabel, pageUrl, invalidateStoreBlocks } from './home.js';
@@ -190,6 +190,7 @@ function wireFrameMessages() {
     if (event.origin !== location.origin || event.source !== frame().contentWindow || event.data?.type !== MSG) return;
     if (applyingApiConfig) return; // Ignore late messages from the previous store's document.
     const m = event.data.message || {};
+    if (m.store_id && m.store_id !== ED.storeId) return;
     if (m.kind === 'location' || m.kind === 'ready') {
       onFrameLocation(m.path, m.dark);
       if (m.kind === 'ready') syncPreviewPreferences();
@@ -333,7 +334,9 @@ function wireApi() {
     setApiStatus('جارٍ الحفظ والتطبيق…');
     let suspended = false;
     try {
-      await flush();
+      rememberStoreSession();
+      const selected = await api('/api-studio/status');
+      if (String(selected.store_id) === ED.storeId) await flush();
       // Stop the old storefront before changing its API context. No old-ID reload in the new store.
       await new Promise((resolve) => {
         frame().addEventListener('load', resolve, { once: true });
@@ -344,13 +347,16 @@ function wireApi() {
       ED.status = { ...(ED.status || {}), store_id: config.storeId, mode: config.mode };
       invalidatePagesList();
       invalidateStoreBlocks(); clearEntityCache(); ED.storeMenus = {}; ED.storeInfo = null; ED.gallery = null;
+      await restoreStoreSession(config.storeId);
       await reloadStoreData();
+      rerender('all');
       await openApi();
       // The old entity ID belongs to the previous store; resolve the same page type anew.
       loadFrame(pageUrl(previousKey) || `/${ED.lang}`);
       toast(`الوضع الآن: ${MODE_LABEL[mode]}`, 'success');
     } catch (err) {
       if (suspended) loadFrame(`/${ED.lang}`);
+      rememberStoreSession();
       setApiStatus('فشل الحفظ: ' + err.message, 'err');
     } finally {
       applyingApiConfig = false;
@@ -420,17 +426,18 @@ function closeCompat() { $('#compat-overlay').classList.add('hidden'); $('#btn-c
 
 // ───────────────────────── التصدير/الاستيراد/إعادة التعيين ─────────────────────────
 function exportSettings() {
-  const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), theme: ED.theme?.name, state: ED.state }, null, 2)], { type: 'application/json' });
-  const a = h('a', { href: URL.createObjectURL(blob), download: `studio-theme-state-${new Date().toISOString().slice(0, 10)}.json` });
+  const blob = new Blob([JSON.stringify({ version: 2, store_id: ED.storeId, exportedAt: new Date().toISOString(), theme: ED.theme?.name, state: ED.state }, null, 2)], { type: 'application/json' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: `studio-theme-state-${ED.storeId}-${new Date().toISOString().slice(0, 10)}.json` });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast('تم تصدير الحالة الحالية (مع المسودة) ✓', 'success');
 }
 function importSettings(file) {
   const rd = new FileReader();
-  rd.onload = () => {
+  rd.onload = async () => {
     try {
       const j = JSON.parse(String(rd.result));
+      if (j.store_id && String(j.store_id) !== ED.storeId && !(await confirmDialog('هذا الملف يخص متجرًا آخر. هل تريد نسخه إلى مسودة المتجر الحالي؟', { title: 'نسخ تخصيصات بين متجرين', confirmLabel: 'نسخ إلى المتجر الحالي' }))) return;
       const st = j.state || j;
       if (!st || typeof st !== 'object' || Array.isArray(st)) throw new Error('ملف غير صالح');
       const known = ['settings', 'color', 'font', 'customization', 'home', 'hooks', 'menus', 'store'];
@@ -495,17 +502,28 @@ export function connectEvents({ reloadSchema }) {
   });
   es.addEventListener('theme-change', async (e) => {
     const evt = JSON.parse(e.data || '{}');
+    if (evt.scope !== 'schema' && evt.store_id !== ED.storeId) return;
     if (evt.scope === 'schema') {
       await reloadSchema();
       bumpHot(['twilight.json']);
       toast('تغيّر twilight.json — أُعيد تحميل المخطط والمكتبة');
     } else if (evt.scope === 'saved' && evt.draftId !== ED.draftId) {
-      const r = await api('/api-editor/state');
+      const r = await api('/api-editor/state').catch(() => null);
+      if (!r || r.store_id !== ED.storeId) return;
       const wasDirty = isDirty();
       ED.saved = r.saved; ED.savedJson = JSON.stringify(r.saved);
       if (!wasDirty) { ED.state = clone(r.saved); ED.lastSentJson = ED.savedJson; rerender('all'); }
       toast(wasDirty ? 'حُفظت تعديلات من تبويب آخر (مسودتك باقية)' : 'حُدّثت من تبويب آخر');
+      rememberStoreSession();
       updateStatus();
+    }
+  });
+  es.addEventListener('studio-config', (e) => {
+    const config = JSON.parse(e.data || '{}');
+    if (config.store_id && config.store_id !== ED.storeId && !applyingApiConfig) {
+      rememberStoreSession();
+      frame().src = 'about:blank';
+      toast('تغيّر المتجر في تبويب آخر؛ مسودتك محفوظة لهذا المتجر. افتح إعدادات الاتصال لاختيار المتجر ثم طبّق.', 'error');
     }
   });
   es.addEventListener('sync-progress', (e) => {
@@ -514,7 +532,7 @@ export function connectEvents({ reloadSchema }) {
     ED.status = { ...(ED.status || {}), sync: p };
     paintLiveBadge();
     if (!$('#api-overlay').classList.contains('hidden')) paintApiSync();
-    if (was === 'running' && p.state !== 'running') {
+    if (was === 'running' && p.state !== 'running' && (!p.store_id || p.store_id === ED.storeId)) {
       toast(p.state === 'done' ? `اكتملت المزامنة — حُفظ ${p.saved} رد` : `المزامنة: ${p.reason || p.state}`, p.state === 'done' ? 'success' : 'error');
       invalidateStoreBlocks(); clearEntityCache(); ED.storeMenus = {}; ED.gallery = null; invalidatePagesList();
       refreshStatus(); reloadStoreData();

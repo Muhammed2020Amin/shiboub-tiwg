@@ -56,11 +56,10 @@ window.addEventListener('twilight::initiated', patchSdkConfig, { once: true });
 function myDraft() {
   try {
     const fromUrl = new URLSearchParams(location.search).get('_draft');
-    if (fromUrl) sessionStorage.setItem(DRAFT_KEY, fromUrl);
-    return sessionStorage.getItem(DRAFT_KEY);
-  } catch {
-    return null;
-  }
+    const key = `${DRAFT_KEY}:${runtime.storeId}`;
+    if (fromUrl) sessionStorage.setItem(key, fromUrl);
+    return fromUrl || (inEditorFrame ? sessionStorage.getItem(key) : null);
+  } catch { return null; }
 }
 const ssrHadDraft = new URLSearchParams(location.search).has('_draft');
 
@@ -71,6 +70,7 @@ installStudioTransport({
   origin: ORIGIN,
   getMode: () => runtime.mode,
   getDraft: myDraft,
+  getStoreId: () => runtime.storeId,
   onBlocked: (entry) => {
     blocked.push(entry);
     if (blocked.length > 100) blocked.shift();
@@ -147,7 +147,11 @@ function connectEvents() {
     try {
       const next = JSON.parse(e.data);
       if (!['mock', 'live', 'record'].includes(next.mode)) return;
-      runtime = next;
+      if (next.store_id && next.store_id !== runtime.storeId) {
+        if (!inEditorFrame) location.replace('/' + (/^\/(?:dev-[^/]+\/)?en(?:[/?#]|$)/.test(location.pathname) ? 'en' : 'ar'));
+        return; // The parent editor adopts the new store; never repaint old entity IDs with new state.
+      }
+      runtime = { ...runtime, mode: next.mode };
       patchSdkConfig();
       scheduleRefresh('mode');
     } catch { /* Ignore malformed events; retain the last validated policy. */ }
@@ -158,6 +162,7 @@ function connectEvents() {
     try {
       evt = JSON.parse(e.data);
     } catch {}
+    if (evt.scope !== 'schema' && evt.store_id !== runtime.storeId) return;
     const draft = myDraft();
     if (evt.scope === 'draft' && evt.draftId && evt.draftId === draft) scheduleRefresh('draft');
     else if (evt.scope === 'saved' && (!draft || evt.draftId === draft)) scheduleRefresh('saved');
@@ -168,11 +173,12 @@ function connectEvents() {
 function currentPath() {
   const u = new URL(location.href);
   u.searchParams.delete('_draft');
+  u.searchParams.delete('_store');
   return u.pathname + u.search + u.hash;
 }
 function post(message) {
   if (!inEditorFrame) return;
-  window.parent.postMessage({ type: MSG, message }, ORIGIN);
+  window.parent.postMessage({ type: MSG, message: { ...message, store_id: runtime.storeId } }, ORIGIN);
 }
 window.addEventListener('message', (event) => {
   if (event.origin !== ORIGIN || event.source !== window.parent || event.data?.type !== MSG) return;

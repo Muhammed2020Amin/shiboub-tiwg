@@ -3,3 +3,7 @@
 # نسخ المزامنة الاحتياطية وحالتها — محلية لكل مطوّر
 data/fixtures.backup/
 data/sync-status.json
+
+# تخصيصات كل متجر وسجل ترحيل الحالة — محلية، لا تُرفع
+data/stores/
+data/state-migration.json

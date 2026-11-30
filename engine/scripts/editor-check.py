@@ -23,6 +23,7 @@ def post(path, body):
     req = urllib.request.Request(API + path, data=json.dumps(body).encode(), headers=H, method='POST')
     return json.loads(urllib.request.urlopen(req).read())
 
+H['x-studio-store'] = str(get('/api-studio/status')['store_id'])
 ORIGINAL = get('/api-editor/state')['saved']
 ok = True
 

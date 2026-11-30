@@ -32,7 +32,7 @@ async function bufferedBody(request) {
   return result;
 }
 
-export function installStudioTransport({ target = window, origin, getMode, getDraft, onBlocked = () => {} }) {
+export function installStudioTransport({ target = window, origin, getMode, getDraft, getStoreId = () => null, onBlocked = () => {} }) {
   const nativeFetch = target.fetch.bind(target);
   const nativeBeacon = target.navigator?.sendBeacon?.bind(target.navigator);
   const isMockWrite = (url, method) => getMode() === 'mock'
@@ -80,6 +80,8 @@ export function installStudioTransport({ target = window, origin, getMode, getDr
     const destination = new URL(request.url);
     const draft = destination.origin === origin && within(destination.pathname, '/store/v1') ? getDraft() : null;
     if (draft) request.headers.set('x-studio-draft', draft);
+    const storeId = destination.origin === origin && within(destination.pathname, '/store/v1') ? getStoreId() : null;
+    if (storeId) request.headers.set('x-studio-store', String(storeId));
     return nativeFetch(request);
   };
 

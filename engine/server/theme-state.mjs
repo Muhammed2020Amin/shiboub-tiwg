@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { DATA_DIR, THEME_ROOT, readJson, writeJson } from './config.mjs';
+import { DATA_DIR, THEME_ROOT, loadStudioConfig, writeJson } from './config.mjs';
 
 export const STATE_FILE = path.join(DATA_DIR, 'theme-state.json');
 export const SETTINGS_FILE = path.join(DATA_DIR, 'theme-settings.json');
@@ -30,6 +30,7 @@ export const PAGES_FILE = path.join(DATA_DIR, 'page-layouts.json');
 export const STORE_FILE = path.join(DATA_DIR, 'store-overrides.json');
 const TWILIGHT_JSON = path.join(THEME_ROOT, 'twilight.json');
 
+export const STORE_HEADER = 'x-studio-store';
 export const DRAFT_HEADER = 'x-studio-draft';
 const DRAFT_ID_RE = /^[a-zA-Z0-9_-]{16,80}$/;
 const DRAFT_TTL_MS = 60 * 60 * 1000;
@@ -48,10 +49,11 @@ export const requestContext = new AsyncLocalStorage();
 let fetchPatched = false;
 /**
  * ترويسات سياق الطلب التي تُمرَّر من طلب الصفحة إلى كل fetch داخلي للـ Store API:
+ *  storeId → x-studio-store (captured store context)
  *  draftId → x-studio-draft (مسودة المحرر) · simId → x-studio-sim (هوية زائر المحاكاة)
  *  syncToken → x-studio-sync (جلسة مزامنة حية: تسجيل الردود من المتجر الحقيقي)
  */
-export const CONTEXT_HEADERS = { draftId: DRAFT_HEADER, simId: 'x-studio-sim', syncToken: 'x-studio-sync' };
+export const CONTEXT_HEADERS = { storeId: STORE_HEADER, draftId: DRAFT_HEADER, simId: 'x-studio-sim', syncToken: 'x-studio-sync' };
 export function installDraftFetch(internalOrigin) {
   if (fetchPatched) return;
   fetchPatched = true;
@@ -195,116 +197,153 @@ const EMPTY_STATE = Object.freeze({
   store: {},
 });
 
-let savedRevision = 0;
-let savedCache = null;
+// Each project already has its own DATA_DIR; all user overrides are store-specific.
+// Schema/source defaults remain shared project code, never copied between stores implicitly.
+export const MIGRATION_FILE = path.join(DATA_DIR, 'state-migration.json');
+const BOOT_STORE_ID = String(loadStudioConfig().storeId);
+const snapshots = new Map();
+const MAX_SAVED_STORES = 32;
+let migration = null;
 
-export function loadSaved() {
-  if (savedCache) return savedCache;
+export function stateStoreId(value) {
+  const id = String(value ?? requestContext.getStore()?.storeId ?? loadStudioConfig().storeId);
+  if (!/^\d{1,20}$/.test(id)) throw httpError(400, 'Invalid editor store ID');
+  return id;
+}
+export function stateFileForStore(storeId) {
+  return path.join(DATA_DIR, 'stores', stateStoreId(storeId), 'theme-state.json');
+}
+function readStrict(file, fallback = {}) {
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback;
+}
+function legacySnapshot() {
   if (fs.existsSync(STATE_FILE)) {
-    // Corruption is an error, not permission to silently revert to an older legacy state.
-    const snapshot = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-    if (snapshot.version !== 1 || !snapshot.state || !Number.isSafeInteger(snapshot.revision)) throw new Error('Invalid saved theme state');
-    savedCache = normalizeState(snapshot.state);
-    savedRevision = snapshot.revision;
-    return savedCache;
+    const old = readStrict(STATE_FILE);
+    if (old.version !== 1 || !isPlain(old.state) || !Number.isSafeInteger(old.revision) || old.revision < 0)
+      throw new Error('Invalid legacy theme state; original file retained');
+    return { state: normalizeState(old.state), revision: old.revision };
   }
-  const s = readJson(SETTINGS_FILE, {});
-  const l = readJson(LAYOUT_FILE, {});
-  const pl = readJson(PAGES_FILE, {});
-  const so = readJson(STORE_FILE, {});
-  savedCache = normalizeState({
-    settings: s.settings,
-    color: s.color,
-    font: s.font,
-    customization: s.customization,
-    home: { enabled: l.enabled, layout: l.layout },
-    hooks: pl.hooks,
-    menus: so.menus,
-    store: so.store,
-  });
-  savedRevision = Number(s.revision) || 0;
-  return savedCache;
+  if (![SETTINGS_FILE, LAYOUT_FILE, PAGES_FILE, STORE_FILE].some((file) => fs.existsSync(file))) return null;
+  const s = readStrict(SETTINGS_FILE), l = readStrict(LAYOUT_FILE), p = readStrict(PAGES_FILE), st = readStrict(STORE_FILE);
+  const revision = Number(s.revision) || 0;
+  if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Invalid legacy state revision');
+  return { revision, state: normalizeState({ settings: s.settings, color: s.color,
+    font: s.font, customization: s.customization, home: { enabled: l.enabled, layout: l.layout },
+    hooks: p.hooks, menus: st.menus, store: st.store }) };
 }
+function migrationPlan() {
+  if (migration) return migration;
+  if (fs.existsSync(MIGRATION_FILE)) {
+    const plan = readStrict(MIGRATION_FILE);
+    if (plan.version !== 1 || (plan.snapshot
+      ? typeof plan.owner_store_id !== 'string' || !/^\d{1,20}$/.test(plan.owner_store_id)
+        || !isPlain(plan.snapshot.state) || !Number.isSafeInteger(plan.snapshot.revision) || plan.snapshot.revision < 0
+      : plan.owner_store_id !== null))
+      throw new Error('Invalid state migration record; refusing legacy fallback');
+    return (migration = plan);
+  }
+  const snapshot = legacySnapshot();
+  return (migration = { version: 1, owner_store_id: snapshot ? BOOT_STORE_ID : null,
+    created_at: new Date().toISOString(), snapshot });
+}
+/** Explicit startup/save initialization. Pure reads do not mutate files (including test imports).
+ * Claim + recovery snapshot is atomic and written BEFORE the store file: interruption cannot
+ * cause the legacy data to be assigned to another store on the next boot. Originals stay untouched.
+ */
+export function initializeStoreState() {
+  const plan = migrationPlan();
+  if (!fs.existsSync(MIGRATION_FILE)) writeJson(MIGRATION_FILE, plan);
+  if (plan.snapshot && !fs.existsSync(stateFileForStore(plan.owner_store_id))) {
+    writeJson(stateFileForStore(plan.owner_store_id), { version: 2, store_id: plan.owner_store_id,
+      revision: plan.snapshot.revision, updated_at: plan.created_at, state: plan.snapshot.state });
+  }
+  return { owner_store_id: plan.owner_store_id };
+}
+function cacheSnapshot(id, snapshot) {
+  snapshots.delete(id); snapshots.set(id, snapshot);
+  while (snapshots.size > MAX_SAVED_STORES) snapshots.delete(snapshots.keys().next().value);
+  return snapshot;
+}
+function loadSnapshot(storeId) {
+  const id = stateStoreId(storeId);
+  if (snapshots.has(id)) { const value = snapshots.get(id); cacheSnapshot(id, value); return value; }
+  const file = stateFileForStore(id);
+  if (fs.existsSync(file)) {
+    const snapshot = readStrict(file);
+    if (snapshot.version !== 2 || snapshot.store_id !== id || !isPlain(snapshot.state)
+      || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0)
+      throw new Error('Invalid scoped theme state; refusing silent reset');
+    return cacheSnapshot(id, { revision: snapshot.revision, state: normalizeState(snapshot.state) });
+  }
+  const plan = migrationPlan();
+  const legacy = plan.owner_store_id === id ? plan.snapshot : null;
+  return cacheSnapshot(id, { revision: legacy?.revision || 0, state: normalizeState(legacy?.state || EMPTY_STATE) });
+}
+export function loadSaved(storeId) { return loadSnapshot(storeId).state; }
 
-/** حفظ دائم (زر «حفظ» في المحرر). partial: أي جزء من الحالة؛ يُدمج فوق المحفوظ. */
-export function saveState(partial, { draftId } = {}) {
+export function saveState(partial, { draftId, storeId } = {}) {
+  const id = stateStoreId(storeId);
   validateState(partial);
-  const prev = loadSaved(); // نداء واحد (كان يُقرأ مرتين في نفس الكتابة)
-  const next = normalizeState({ ...prev, ...partial, home: { ...prev.home, ...(partial.home || {}) } });
-  const at = new Date().toISOString();
-  const revision = savedRevision + 1;
-  writeJson(STATE_FILE, { version: 1, revision, updated_at: at, state: next });
-  savedRevision = revision;
-  savedCache = next;
-  // المسودة التي حُفظت تصبح مطابقة للمحفوظ: نُسقطها حتى لا تحجب تعديلات لاحقة من جلسات أخرى.
-  if (draftId) drafts.delete(draftId);
-  themeEvents.emit('change', { scope: 'saved', revision: savedRevision, draftId: draftId || null, at });
-  return { ok: true, revision: savedRevision, savedAt: at, saved: next };
+  initializeStoreState();
+  const prev = loadSnapshot(id);
+  const next = normalizeState({ ...prev.state, ...partial, home: { ...prev.state.home, ...(partial.home || {}) } });
+  const at = new Date().toISOString(), revision = prev.revision + 1;
+  writeJson(stateFileForStore(id), { version: 2, store_id: id, revision, updated_at: at, state: next });
+  cacheSnapshot(id, { revision, state: next }); // Commit memory only AFTER atomic disk replacement.
+  if (draftId) drafts.delete(draftKey(id, draftId));
+  themeEvents.emit('change', { scope: 'saved', store_id: id, revision, draftId: draftId || null, at });
+  return { ok: true, store_id: id, revision, savedAt: at, saved: next };
 }
-
-export function resetState({ settings = true, layout = true, store = false } = {}) {
-  const cur = loadSaved();
+export function resetState({ settings = true, layout = true, store = false, storeId } = {}) {
+  const id = stateStoreId(storeId), cur = loadSaved(id);
   return saveState({
     ...(settings ? { settings: {}, color: {}, font: null, customization: {} } : {}),
     ...(layout ? { home: { enabled: false, layout: null }, hooks: {} } : { home: cur.home }),
     ...(store ? { menus: { header: {}, footer: {} }, store: {} } : {}),
-  });
+  }, { storeId: id });
+}
+export function savedMeta(storeId) {
+  const id = stateStoreId(storeId);
+  return { store_id: id, revision: loadSnapshot(id).revision };
 }
 
-export function savedMeta() {
-  loadSaved();
-  return { revision: savedRevision };
-}
-
-// ───────────────────────── المسودات (جلسات المحرر) ─────────────────────────
-// كل محرر مفتوح = جلسة draftId معزولة (كما في Twig): التعديلات الحية لا تُكتب على القرص
-// ولا تراها تبويبات أخرى؛ revision يمنع وصول تحديث أقدم بعد أحدث.
+// In-memory drafts are keyed by store AND session. The same ID in another store cannot
+// read/update/discard an existing draft. TTL and global memory/session limits remain in force.
 const drafts = new Map();
-
+const draftKey = (storeId, draftId) => `${storeId}:${draftId}`;
 function pruneDrafts() {
   const now = Date.now();
-  for (const [id, d] of drafts) if (now - d.at > DRAFT_TTL_MS) drafts.delete(id);
+  for (const [key, draft] of drafts) if (now - draft.at > DRAFT_TTL_MS) drafts.delete(key);
 }
-// تنظيف دوري: المسودات المنتهية تبقى محجوزة في الذاكرة إن لم يصل تحديث بعدها (كان الحذف عند التحديث فقط).
 setInterval(pruneDrafts, 5 * 60 * 1000).unref?.();
 
-export function updateDraft({ draftId, revision, state }) {
-  if (!DRAFT_ID_RE.test(draftId || '') || !Number.isSafeInteger(revision) || revision < 0) {
+export function updateDraft({ draftId, revision, state, storeId }) {
+  const id = stateStoreId(storeId), key = draftKey(id, draftId);
+  if (!DRAFT_ID_RE.test(draftId || '') || !Number.isSafeInteger(revision) || revision < 0)
     throw httpError(400, 'Invalid draft session/revision');
-  }
-  validateState(state);
-  pruneDrafts();
-  const existing = drafts.get(draftId);
-  if (existing && revision <= existing.revision) return { ok: true, stale: true, revision: existing.revision };
+  validateState(state); pruneDrafts();
+  const existing = drafts.get(key);
+  if (existing && revision <= existing.revision) return { ok: true, stale: true, store_id: id, revision: existing.revision };
   if (!existing && drafts.size >= MAX_DRAFTS) throw httpError(429, 'Too many preview sessions; retry later');
-  const base = loadSaved();
+  const base = loadSaved(id);
   const next = normalizeState({ ...base, ...state, home: { ...base.home, ...(state.home || {}) } });
-  drafts.set(draftId, { state: next, revision, at: Date.now() });
-  themeEvents.emit('change', { scope: 'draft', draftId, revision, at: new Date().toISOString() });
-  return { ok: true, revision };
+  drafts.set(key, { state: next, revision, at: Date.now() });
+  themeEvents.emit('change', { scope: 'draft', store_id: id, draftId, revision, at: new Date().toISOString() });
+  return { ok: true, store_id: id, revision };
 }
-
-export function discardDraft(draftId) {
-  const had = drafts.delete(draftId);
-  if (had) themeEvents.emit('change', { scope: 'draft', draftId, revision: -1, at: new Date().toISOString() });
-  return { ok: true, discarded: had };
+export function discardDraft(draftId, storeId) {
+  const id = stateStoreId(storeId), had = drafts.delete(draftKey(id, draftId));
+  if (had) themeEvents.emit('change', { scope: 'draft', store_id: id, draftId, revision: -1, at: new Date().toISOString() });
+  return { ok: true, store_id: id, discarded: had };
 }
-
-export function draftInfo(draftId) {
-  const d = draftId && drafts.get(draftId);
-  return d ? { revision: d.revision, at: d.at } : null;
+export function draftInfo(draftId, storeId) {
+  const id = stateStoreId(storeId), d = draftId && drafts.get(draftKey(id, draftId));
+  return d && Date.now() - d.at <= DRAFT_TTL_MS ? { revision: d.revision, at: d.at, store_id: id } : null;
 }
-
-/** الحالة الفعالة لطلب: مسودته إن وُجدت وإلا المحفوظ. */
-export function effectiveState(draftId) {
-  if (draftId) {
-    const d = drafts.get(draftId);
-    if (d && Date.now() - d.at <= DRAFT_TTL_MS) {
-      d.at = Date.now();
-      return d.state;
-    }
-  }
-  return loadSaved();
+export function effectiveState(draftId, storeId) {
+  const id = stateStoreId(storeId), d = draftId && drafts.get(draftKey(id, draftId));
+  if (d && Date.now() - d.at <= DRAFT_TTL_MS) { d.at = Date.now(); return d.state; }
+  return loadSaved(id);
 }
 
 // ───────────────────────── التحقق والتطبيع ─────────────────────────

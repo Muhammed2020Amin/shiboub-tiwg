@@ -54,12 +54,13 @@ export const fetchUpstream=(input)=>globalThis.__studioRegressionUpstream(input)
     globalThis.fetch = async (input, init) => { calls.push({ url: input.url || String(input), headers: new Headers(input instanceof Request ? input.headers : init?.headers) }); return Response.json({}); };
     theme.installDraftFetch('http://127.0.0.1:5180');
     try {
-      await theme.requestContext.run({ draftId: 'audit_draft_aaaaaaaa', syncToken: 'fake-test-only' }, async () => {
+      await theme.requestContext.run({ storeId: '111', draftId: 'audit_draft_aaaaaaaa', syncToken: 'fake-test-only' }, async () => {
         for (const url of ['http://127.0.0.1:5180@attacker.invalid/private', 'http://127.0.0.1:51800/store/v1/products', 'http://127.0.0.1:5180.evil.test/products']) await fetch(url);
         await fetch(new Request('http://127.0.0.1:5180/store/v1/products', { headers: { currency: 'SAR' } }), { headers: { currency: 'USD' } });
       });
-      assert.ok(calls.slice(0, 3).every((c) => !c.headers.has('x-studio-sync') && !c.headers.has('x-studio-draft')));
+      assert.ok(calls.slice(0, 3).every((c) => !c.headers.has('x-studio-sync') && !c.headers.has('x-studio-draft') && !c.headers.has('x-studio-store')));
       assert.equal(calls[3].headers.get('x-studio-sync'), 'fake-test-only');
+      assert.equal(calls[3].headers.get('x-studio-store'), '111');
       assert.equal(calls[3].headers.get('currency'), 'USD');
     } finally { globalThis.fetch = original; }
   });
@@ -71,13 +72,13 @@ export const fetchUpstream=(input)=>globalThis.__studioRegressionUpstream(input)
     assert.equal(theme.loadSaved().settings.initial, true);
     const first = theme.saveState({ settings: { version: 1 }, home: { enabled: true, layout: [] }, store: { name: 'first' } });
     assert.equal(first.revision, 5);
-    const before = fs.readFileSync(theme.STATE_FILE, 'utf8');
+    const before = fs.readFileSync(theme.stateFileForStore(), 'utf8');
     const memory = structuredClone(theme.loadSaved());
     const rename = fs.renameSync;
     fs.renameSync = () => { throw new Error('simulated ENOSPC'); };
     try { assert.throws(() => theme.saveState({ settings: { version: 2 }, store: { name: 'second' } }), /ENOSPC/); }
     finally { fs.renameSync = rename; }
-    assert.equal(fs.readFileSync(theme.STATE_FILE, 'utf8'), before);
+    assert.equal(fs.readFileSync(theme.stateFileForStore(), 'utf8'), before);
     assert.deepEqual(theme.loadSaved(), memory);
     assert.equal(theme.savedMeta().revision, 5);
     assert.equal(fs.readdirSync(config.DATA_DIR).filter((n) => n.endsWith('.tmp')).length, 0);

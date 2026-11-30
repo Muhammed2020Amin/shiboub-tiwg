@@ -1,7 +1,7 @@
 // نقطة إقلاع محرر الثيم (React) — نفس تجربة محرر shiboub-twig: شريط علوي + شريط جانبي بصفحات منزلقة + معاينة حية.
 // الوحدات: core (الحالة/المسودة/الحفظ) · sidebar · fields · home (التخطيط والأقسام) · design · menus · panels · chrome
 //          · sortable (السحب للترتيب) · scrollbars (أشرطة تظهر عند الحاجة) · dialogs (inert + إدارة التركيز للحوارات).
-import { $, ED, DRAFT_KEY, api, toast, clone, isDirty, randomId, rerender, updateStatus, loadFrame, isPlain } from './core.js';
+import { $, ED, api, toast, clone, isDirty, rerender, updateStatus, loadFrame, isPlain, restoreStoreSession } from './core.js';
 import { wireSidebar, wireSidebarTooltips } from './sidebar.js';
 import { wirePicker, resetRawFormats } from './fields.js';
 import { wireHome } from './home.js';
@@ -36,12 +36,6 @@ async function boot() {
   wirePanels({ setLang });
   wireChrome();
 
-  // جلسة المسودة: واحدة لكل تبويب (sessionStorage يشاركه الإطار نفس الأصل) — إعادة تحميل المحرر تستعيد المسودة.
-  ED.draftId = sessionStorage.getItem(DRAFT_KEY);
-  if (!/^[a-zA-Z0-9_-]{16,80}$/.test(ED.draftId || '')) {
-    ED.draftId = randomId('ed_');
-    sessionStorage.setItem(DRAFT_KEY, ED.draftId);
-  }
   const params = new URLSearchParams(location.search);
   const startPath = params.get('path')?.startsWith('/') ? params.get('path') : '/ar';
   ED.lang = /^\/en(?=[/?#]|$)/.test(startPath) ? 'en' : 'ar';
@@ -49,29 +43,21 @@ async function boot() {
   paintLangRadios();
 
   try {
-    const [, state, storeTheme, status, pages] = await Promise.all([
+    const status = await api('/api-studio/status');
+    const [, state, storeTheme, pages] = await Promise.all([
       loadSchema(),
-      api(`/api-editor/state?draft=${ED.draftId}`),
+      restoreStoreSession(String(status.store_id)),
       api(`/api-editor/store-theme?lang=${ED.lang}`),
-      api('/api-studio/status').catch(() => ({})),
       // فشلها لا يوقف المحرر؛ قائمة الصفحات تعيد المحاولة عند فتحها (chrome.js → loadPagesList)
       api(`/api-editor/pages?lang=${ED.lang}`).catch((err) => { console.warn('[editor] pages:', err.message); return { groups: [] }; }),
     ]);
-    ED.saved = state.saved;
-    ED.savedJson = JSON.stringify(state.saved);
+    const current = await api('/api-studio/status');
+    if (String(current.store_id) !== ED.storeId) throw new Error('تغيّر المتجر أثناء تحميل المحرر؛ أعد التحميل');
     ED.storeTheme = storeTheme;
     ED.status = status;
     ED.engineVersion = status.engine || '';
     ED.pages = pages.groups || [];
-    if (state.draft) {
-      ED.state = clone(state.effective);
-      ED.revision = state.draft.revision;
-      ED.lastSentJson = JSON.stringify(state.effective);
-      if (isDirty()) toast('استُعيدت مسودة غير محفوظة من هذه الجلسة');
-    } else {
-      ED.state = clone(state.saved);
-      ED.lastSentJson = ED.savedJson;
-    }
+    if (state.draft || isDirty()) toast('استُعيدت مسودة هذا المتجر من هذه الجلسة');
     // ضمان الحقول الجديدة حتى مع حالات محفوظة قديمة
     for (const [k, v] of Object.entries({ settings: {}, color: {}, customization: {}, hooks: {}, menus: { header: {}, footer: {} }, store: {} })) {
       if (!isPlain(ED.state[k])) ED.state[k] = clone(v);

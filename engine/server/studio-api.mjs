@@ -174,7 +174,7 @@ async function route(req, res, url) {
     reloadFixtures();
     clearLiveCache();
     const config = loadStudioConfig();
-    broadcast('studio-config', { mode: config.mode });
+    broadcast('studio-config', { mode: config.mode, store_id: config.storeId });
     return json(res, 200, { ok: true, ...config });
   }
   if (p === '/api-studio/debug/profile' && process.env.STUDIO_DEBUG === '1') {

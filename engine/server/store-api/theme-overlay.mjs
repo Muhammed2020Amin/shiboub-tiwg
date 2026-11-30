@@ -14,7 +14,7 @@ function draftOf(ctx) {
 export function themeSettingsOverlay(ctx, status, body) {
   if (status >= 400 || !/^\/store\/settings\/?$/.test(ctx.apiPath) || !body?.data?.theme) return body;
   if (ctx.req?.headers?.['x-studio-raw']) return body; // قيم المتجر الأصلية (للمحرر)
-  const st = effectiveState(draftOf(ctx));
+  const st = effectiveState(draftOf(ctx), ctx.storeId);
   const schema = getSchemaSync();
   const theme = { ...body.data.theme };
   const upstream = theme.settings && typeof theme.settings === 'object' ? theme.settings : {};
@@ -63,7 +63,7 @@ function isHomeList(ctx) {
 
 export function homeLayoutOverlay(ctx, status, body) {
   if (status >= 400 || !isHomeList(ctx) || ctx.req?.headers?.['x-studio-raw']) return body;
-  const st = effectiveState(draftOf(ctx));
+  const st = effectiveState(draftOf(ctx), ctx.storeId);
   if (!st.home.enabled || !Array.isArray(st.home.layout)) return body;
   const schema = getSchemaSync();
   const keyByPath = new Map();
@@ -92,7 +92,7 @@ export function hookBlocksOverlay(ctx, status, body) {
   if (status >= 400 || !HOME_LIST_RE.test(ctx.apiPath) || ctx.req?.headers?.['x-studio-raw']) return body;
   const hook = ctx.url.searchParams.get('hooks');
   if (!hook) return body;
-  const st = effectiveState(draftOf(ctx));
+  const st = effectiveState(draftOf(ctx), ctx.storeId);
   const entry = st.hooks?.[hook];
   if (!entry) return body;
   const param = SCOPE_PARAMS.find((k) => ctx.url.searchParams.has(k));
@@ -138,7 +138,7 @@ export function menusOverlay(ctx, status, body) {
   const m = MENU_RE.exec(ctx.apiPath);
   if (!m) return body;
   const lang = (ctx.url.searchParams.get('lang') || ctx.lang || 'ar').startsWith('en') ? 'en' : 'ar';
-  const items = effectiveState(draftOf(ctx)).menus?.[m[1]]?.[lang];
+  const items = effectiveState(draftOf(ctx), ctx.storeId).menus?.[m[1]]?.[lang];
   if (!Array.isArray(items)) return body;
   return { ...body, data: toSallaMenu(items) };
 }
