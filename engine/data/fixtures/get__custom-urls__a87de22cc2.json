@@ -19,11 +19,11 @@
           "page.view": {
             "route": "api.store.custom-urls.index",
             "link": "https://salla.sa/api/v1/custom-urls?keyword=this-page-does-not-exist-xyz",
-            "fingerprint": "c80a1e7e560a90f36dc3cfab46e83e57c8208453"
+            "fingerprint": "22f4ed4bd165b8b3e925b63708b8c35c0d40a11c"
           }
         }
       }
     }
   },
-  "recorded_at": "2026-11-26T23:52:36.593Z"
+  "recorded_at": "2026-11-28T19:46:30.360Z"
 }

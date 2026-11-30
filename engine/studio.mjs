@@ -197,6 +197,30 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// ── إصلاح مصافحة HMR خلف بوابة المعاينة ──
+// Vite ≥ 8 يشترط البروتوكول الفرعي «vite-hmr» في طلب الترقية، وإلا تجاهله بصمت
+// فتعلق مصافحة WebSocket إلى الأبد (لا 101 ولا رفض — تم التحقق بـ curl خام).
+// gatewayHmrPlugin (vite-host.mjs) ينزع البروتوكول من عميل Vite المُخدَم لأن بوابة
+// المعاينة تُسقط الترويسة أصلًا — فيصل الطلب هنا بلا بروتوكول فيتجاهله Vite.
+// الحل: هذا المستمع يُسجَّل قبل مستمع Vite (ترتيب EventEmitter) فيعيد حقن البروتوكول
+// في «الطلب» فقط، ثم يجرد رد 101 من «Sec-WebSocket-Protocol» لأن المتصفح لم يطلبه
+// ويجب ألا يؤكَّد له (RFC 6455 §4.1). فحص التوكن والمضيف داخل Vite يبقى كما هو.
+server.on('upgrade', (req, socket) => {
+  const proto = req.headers['sec-websocket-protocol'];
+  if (proto === 'vite-ping') return;
+  if (typeof proto === 'string' && proto.split(',').map((s) => s.trim()).includes('vite-hmr')) return;
+  req.headers['sec-websocket-protocol'] = 'vite-hmr';
+  const write = socket.write.bind(socket);
+  socket.write = (chunk, encoding, callback) => {
+    // مصافحة ws تُكتب سلسلة واحدة تبدأ بـ «HTTP/1.1 101» (ws 8.21 — completeUpgrade).
+    if (typeof chunk === 'string' && chunk.startsWith('HTTP/1.1 101')) {
+      chunk = chunk.replace(/Sec-WebSocket-Protocol:[^\r\n]*\r\n/i, '');
+      socket.write = write;
+    }
+    return typeof encoding === 'function' ? write(chunk, encoding) : write(chunk, encoding, callback);
+  };
+});
+
 server.listen(PORT, HOST, async () => {
   console.log(`[studio] يستمع على http://${HOST}:${PORT}  (الثيم: ${THEME_ROOT})`);
   console.log(`[studio] وضع البيانات: ${studio.mode} · المتجر: ${studio.storeId}`);

@@ -639,12 +639,12 @@
         "min": 100
       }
     ],
-    "fetched_at": "2026-11-26T23:52:22.911Z",
+    "fetched_at": "2026-11-28T19:46:07.506Z",
     "metadata": {
-      "request_id": "0d3c5ce8-76a0-4b9d-8132-5d84a87294cb",
+      "request_id": "daea27ee-1043-4161-b81f-6b4c71f76cc6",
       "index": "products",
       "cache_hit": false,
-      "took_ms": 69,
+      "took_ms": 436,
       "search_variant": "legacy"
     },
     "cursor": {
@@ -652,5 +652,5 @@
       "next": null
     }
   },
-  "recorded_at": "2026-11-26T23:52:23.046Z"
+  "recorded_at": "2026-11-28T20:15:30.135Z"
 }

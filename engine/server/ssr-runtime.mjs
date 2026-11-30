@@ -4,7 +4,7 @@
 import { Readable } from 'node:stream';
 import { requestContext, draftIdFromRequest, draftInfo, savedMeta } from './theme-state.mjs';
 import { simIdFromCookie } from './store-api/simulation.mjs';
-import { loadStudioConfig } from './config.mjs';
+import { loadStudioConfig, abcPublicHost } from './config.mjs';
 
 const SERVER_ENTRY = 'virtual:tanstack-start-server-entry';
 
@@ -37,6 +37,10 @@ export function withDevRefreshCookie(cookieHeader, token) {
 
 /** الـ origin العام كما يراه المتصفح (المعاينة خلف وكيل https). */
 export function publicOrigin(req) {
+  // بوابة لوحة المعاينة تعيد كتابة Host وترويسات الوكيل إلى نطاقها الداخلي، وتضع نطاق
+  // الزائر الحقيقي في ترويسة Abc — نستمد منه الأصل الصحيح https (config.mjs يوثّق الثقة).
+  const abc = abcPublicHost(req);
+  if (abc) return `https://${abc}`;
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || 'http';
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim();
   return `${proto}://${host}`;
@@ -88,6 +92,14 @@ async function sendWebResponse(res, webRes, origin) {
   });
   const cookies = webRes.headers.getSetCookie?.() || [];
   if (cookies.length) headers['set-cookie'] = cookies;
+  // صفحات SSR في وضع التطوير يجب ألا تُخزَّن أبدًا: بدون هذه الترويسة يلجأ المتصفح
+  // للتخزين الاستدلالي، فيبقى الزائر (وإطار المحرر) على نسخة قديمة معطوبة حتى بعد
+  // إصلاح الخادم — وهي إحدى أسباب «الصفحة تعلق في الهيكل/Skeleton» بعد الترقيعات.
+  // Vite يضبط ترويسات الأصول بنفسه (تُطبَّق لاحقًا فتسبق هذه)، وهذا خاص بصفحات HTML فقط.
+  const contentType = String(headers['content-type'] || webRes.headers.get('content-type') || '');
+  if (contentType.includes('text/html') && !headers['cache-control'] && !webRes.headers.get('cache-control')) {
+    headers['cache-control'] = 'no-store';
+  }
   res.writeHead(webRes.status, webRes.statusText, headers);
   if (!webRes.body) return res.end();
   const stream = Readable.fromWeb(webRes.body);

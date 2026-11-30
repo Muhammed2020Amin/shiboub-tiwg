@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { DATA_DIR, DEV_ROOT, INTERNAL_API_BASE } from './config.mjs';
+import { DATA_DIR, DEV_ROOT, INTERNAL_API_BASE, EXTRA_HOSTS, abcPublicHost } from './config.mjs';
 import {
   DRAFT_HEADER,
   discardDraft,
@@ -101,10 +101,6 @@ export async function readJsonBody(req, limit) {
 // ── حماية الطلبات المعدِّلة (R8 في تقرير Twig: لا مصادقة/‏DNS rebinding) ──
 // 1) Origin (إن أُرسل) يجب أن يطابق المضيف — يمنع CSRF من مواقع أخرى.
 // 2) المضيف من قائمة مسموحة (loopback/شبكة خاصة/‏*.e2b.app/‏*.onrender.com/‏.test/‏.local + STUDIO_ALLOWED_HOSTS) — يحد DNS rebinding.
-const EXTRA_HOSTS = String(process.env.STUDIO_ALLOWED_HOSTS || '')
-  .split(',')
-  .map((h) => h.trim().toLowerCase())
-  .filter(Boolean);
 export function hostAllowed(hostHeader) {
   const host = String(hostHeader || '').toLowerCase().replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
   if (!host) return false;
@@ -135,7 +131,12 @@ export function assertMutationAllowed(req) {
     try {
       oHost = new URL(origin).host;
     } catch {}
-    if (oHost.toLowerCase() !== String(host).toLowerCase()) {
+    // لوحة المعاينة: Origin يحمل نطاق الزائر الحقيقي (المشتق من ترويسة Abc) بينما Host
+    // نطاق البوابة الداخلي — نقبل التطابق مع أي منهما (abcPublicHost يتحقق من ثقة المسار).
+    const abcHost = abcPublicHost(req);
+    const hostLower = String(host).toLowerCase();
+    const oLower = oHost.toLowerCase();
+    if (oLower !== hostLower && (!abcHost || oLower !== abcHost)) {
       throw Object.assign(new Error('Cross-origin editor request rejected'), { statusCode: 403 });
     }
   }

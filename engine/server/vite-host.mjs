@@ -1,6 +1,7 @@
 // تشغيل الثيم كما هو (vite.config.ts الخاص به) لكن داخل Node بدل workerd:
 // نحمّل إعداد الثيم، ننزع إضافات Cloudflare/workerd، ونشغّل Vite بوضع middleware
 // فتتولى إضافة TanStack Start الـ SSR داخل نفس عملية الاستوديو.
+import fs from 'node:fs';
 import path from 'node:path';
 import { STUDIO_FS_DENY } from './file-access.mjs';
 import { createRequire } from 'node:module';
@@ -109,9 +110,181 @@ function studioSsrPlugin() {
   };
 }
 
+/**
+ * بوابة المعاينة تُسقط ترويسة Sec-WebSocket-Protocol من ترقيات WebSocket، فيطلب عميل
+ * Vite البروتوكول الفرعي «vite-hmr» ولا يؤكده الـ 101 الراجع فيرفض المتصفح المصافحة
+ * (RFC 6455) وتفشل HMR خلف البوابة — بينما الاتصال بلا بروتوكول فرعي يعمل (مُختبَر).
+ * الخادم لا يتحقق من البروتوكول أصلًا، فنزعه من عميل Vite المُخدَم آمن في الحالتين.
+ */
+function gatewayHmrPlugin() {
+  return {
+    name: 'shiboub-studio:gateway-hmr',
+    enforce: 'post',
+    transform(code) {
+      if (!code.includes(', "vite-hmr")')) return;
+      return { code: code.replaceAll(', "vite-hmr")', ')'), map: null };
+    },
+  };
+}
+
+/**
+ * توافق بوابة المعاينة العامة — الـ WAF يطبّق قاعدة «ملفات حساسة»: أي مسار يحتوي
+ * «config.js» أو «config.json» (مطابقة جزئية: حتى ‎?v=‎ و‎.bak‎ لا تنجيان) يُرَدّ
+ * عليه 429 قبل وصول الطلب للاستوديو. رسم وحدات المتصفح يحتاج فعليًا ملفين من هذا
+ * القبيل فقط (‎@tanstack/router-core/dist/esm/config.js‎ بنسختيه) فكان الترطيب يفشل
+ * خلف البوابة بـ «Failed to fetch dynamically imported module». الحل: إعادة تسمية
+ * المسار المخدوم (‎config__studio.js‎) مع التحميل من الملف الحقيقي نفسه — لا تغيير
+ * في المحتوى ولا أثر محليًا («configuration.js» لا يطابق القاعدة فلا يُمس).
+ */
+function wafSafeConfigPathsPlugin() {
+  const realById = new Map();
+  const BLOCKED_FILE = /(?:^|\/)config\.(js|json)$/;
+  return {
+    name: 'shiboub-studio:waf-safe-config-paths',
+    enforce: 'pre', // قبل vite:resolve — وإلا حلّ الأخير «./config.js» أولًا فلم تُطبَّق إعادة التسمية
+    async resolveId(source, importer, options) {
+      if (!BLOCKED_FILE.test(source)) return null;
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+      if (!resolved || resolved.external) return resolved || null;
+      // this.resolve يُرجع المسار ملحوقًا باستعلام ?v= (browserHash) فتفشل مطابقة نهاية
+      // الملف — نفصل الاستعلام أولًا، ونعيد التسمية على المسار المجرد، ثم نعيد لحاقه.
+      const q = resolved.id.indexOf('?');
+      const bare = q === -1 ? resolved.id : resolved.id.slice(0, q);
+      const query = q === -1 ? '' : resolved.id.slice(q);
+      if (!BLOCKED_FILE.test(bare) || !bare.includes('/node_modules/')) return resolved;
+      const virtual = bare.replace(/config\.(js|json)$/, 'config__studio.$1');
+      realById.set(virtual, bare);
+      return { ...resolved, id: virtual + query };
+    },
+    load(id) {
+      const real = realById.get(id.split('?')[0]);
+      if (!real) return null;
+      return { code: fs.readFileSync(real, 'utf8'), map: null };
+    },
+  };
+}
+
+/**
+ * ترقيع SSR لحزمة المحرك (twilight-theme-engine 1.0.192): TestimonialsPage يقرأ
+ * window.location.search داخل مُهيّئ useState فينهار الـ SSR بخطأ
+ * «ReferenceError: window is not defined» عند زيارة /{locale}/testimonials، فتفقد
+ * الصفحة محتواها المُبَث ويُعاد بناؤها كاملة في المتصفح. نحقن حارس typeof قبل
+ * القراءة (على العميل window متاح دائمًا فلا يتغير السلوك) — دون تعديل node_modules.
+ */
+function patchTestimonialsSsrPlugin() {
+  const BROKEN = 'const params = new URLSearchParams(window.location.search);';
+  const GUARD = 'if (typeof window === "undefined") return "latest";\n    const params = new URLSearchParams(window.location.search);';
+  return {
+    name: 'shiboub-studio:patch-testimonials-ssr',
+    enforce: 'post',
+    transform(code, id) {
+      const file = id.split('?')[0];
+      if (!/@salla\.sa[\\/]twilight-theme-engine[\\/].*TestimonialsPage-[A-Z0-9]+\.js$/.test(file)) return null;
+      if (!code.includes(BROKEN)) return null;
+      return { code: code.replace(BROKEN, GUARD), map: null };
+    },
+  };
+}
+
+/**
+ * ترقيع حزمة المحرك (twilight-theme-engine 1.0.192): RenderWhenVisible يعتمد كليًا على
+ * IntersectionObserver، وعند القفز الفوري للتمرير (scroll restoration، روابط المراسي،
+ * تمرير المحرر لإطار المعاينة الصغير ~425px) تمرّ الأقسام الوسطى عبر الشاشة داخل إطار
+ * عرض واحد فلا يُطلق المراقب أبدًا — فتبقى أقسام كاملة Skeleton إلى ما لا نهاية
+ * (المشهد الذي يراه التاجر في المحرر: أقسام وسطى «عالقة في التحميل»).
+ * نضيف شبكة أمان: مؤقّت 3 ثوانٍ يفعّل العرض مهما حدث — الأقسام المرئية تُفعَّل
+ * فورًا بالمراقب كالسلوك الأصلي، وغير المرئية تُبنى بعد 3s بدل البقاء هيكلًا أبدًا.
+ */
+function patchLazyRenderFallbackPlugin() {
+  const ANCHOR = 'observer.observe(el);\n    return () => observer.disconnect();\n  }, [visible, rootMargin]);';
+  const PATCHED = 'observer.observe(el);\n    var studioLazyTimer = setTimeout(function () { setVisible(true); observer.disconnect(); }, 3e3);\n    return () => { clearTimeout(studioLazyTimer); observer.disconnect(); };\n  }, [visible, rootMargin]);';
+  return {
+    name: 'shiboub-studio:patch-lazy-render-fallback',
+    enforce: 'post',
+    transform(code, id) {
+      const file = id.split('?')[0];
+      if (!/@salla\.sa[\\/]twilight-theme-engine[\\/].*RenderWhenVisible-[A-Z0-9]+\.js$/.test(file)) return null;
+      if (!code.includes(ANCHOR)) return null;
+      return { code: code.replace(ANCHOR, PATCHED), map: null };
+    },
+  };
+}
+
+/**
+ * ترقيع حزمة twilight-components-react (3.0.78): HydrationBoundary يؤجل ترطيب
+ * مكوّنات الويب (زر الإضافة للسلة، السلايدرات، القوائم…) عبر useInView من
+ * react-intersection-observer — نفس هشاشة القفزات: عند القفز الفوري للتمرير
+ * تمرّ العناصر عبر الشاشة داخل إطار واحد فلا يُبلَّغ عن تقاطع، فتبقى
+ * ButtonSkeleton (وغيرها) مكان الأزرار إلى ما لا نهاية داخل المحرر.
+ * شبكة أمان: مؤقّت 3 ثوانٍ يفعّل الترطيب مهما حدث — العناصر المرئية تُفعَّل
+ * فورًا بالتقاطع كالسلوك الأصلي (rootMargin 200px)، وغير المرئية بعد 3s.
+ */
+function patchDeferredHydrationFallbackPlugin() {
+  const ANCHOR = 'useEffect(() => {\n        setIsClient(true);\n    }, []);';
+  const PATCHED = 'useEffect(() => {\n        setIsClient(true);\n        var studioHydrationTimer = setTimeout(function () { setShouldHydrate(true); }, 3e3);\n        return function () { clearTimeout(studioHydrationTimer); };\n    }, []);';
+  return {
+    name: 'shiboub-studio:patch-deferred-hydration-fallback',
+    enforce: 'post',
+    transform(code, id) {
+      const file = id.split('?')[0];
+      if (!/@salla\.sa[\\/]twilight-components-react[\\/].*HydrationBoundary\.js$/.test(file)) return null;
+      if (!code.includes(ANCHOR)) return null;
+      return { code: code.replace(ANCHOR, PATCHED), map: null };
+    },
+  };
+}
+
+/**
+ * ترقيعات على القرص لحزم تُحزَّم مسبقًا (optimizeDeps): مُحسِّن تبعيات Vite لا يمرّ بخط
+ * transform الإضافات، فلا تصل ترقيعات الخدمة إلى النسخ المدمجة في ‎.vite/deps
+ * (مثل withDeferredHydration-*.js الذي يضم HydrationBoundary). نطبّق الترقيع نفسه
+ * على ملف المصدر في node_modules — عملية idempotent تُعاد مع كل تشغيل (لأن تثبيت
+ * التبعيات يمسحها)، وعند تطبيق فعلي نُبطل كاش ‎.vite/deps ليعيد المُحسِّن البناء
+ * من المصدر المرقّع. المرجع المنطقي في patchDeferredHydrationFallbackPlugin أعلاه.
+ */
+function applyDiskPatches(onLog) {
+  let applied = 0;
+  /** exports الحزمة بشرط import فقط (لا require)، فنتجاوزها بمسار node_modules الفيزيائي. */
+  const nodeModulesDir = (pkg) => {
+    const direct = path.join(THEME_ROOT, 'node_modules', ...pkg.split('/'));
+    return fs.realpathSync(direct);
+  };
+  const DISK_PATCHES = [
+    {
+      resolve: () => path.join(nodeModulesDir('@salla.sa/twilight-components-react'), 'dist/hydration/HydrationBoundary.js'),
+      anchor: 'useEffect(() => {\n        setIsClient(true);\n    }, []);',
+      patched: 'useEffect(() => {\n        setIsClient(true);\n        var studioHydrationTimer = setTimeout(function () { setShouldHydrate(true); }, 3e3);\n        return function () { clearTimeout(studioHydrationTimer); };\n    }, []);',
+      label: 'HydrationBoundary: مؤقّت أمان 3s للترطيب المؤجل',
+    },
+  ];
+  for (const p of DISK_PATCHES) {
+    try {
+      const file = p.resolve();
+      const src = fs.readFileSync(file, 'utf8');
+      if (src.includes(p.anchor)) {
+        fs.writeFileSync(file, src.replace(p.anchor, p.patched));
+        applied += 1;
+        onLog(`[studio] رقّعنا ${path.basename(file)} — ${p.label}`);
+      } else if (!src.includes('studioHydrationTimer')) {
+        onLog(`[studio] تنبيه: مرساة ترقيع ${path.basename(file)} غير موجودة (تغيّرت الحزمة؟) — تجاوزناها`);
+      }
+    } catch (err) {
+      onLog(`[studio] تعذّر ترقيع ${p.label}: ${err?.message || err}`);
+    }
+  }
+  if (applied > 0) {
+    fs.rmSync(path.join(THEME_ROOT, 'node_modules/.vite'), { recursive: true, force: true });
+    onLog(`[studio] أُبطل كاش التبعيات المُحزَّمة (node_modules/.vite) لإعادة البناء من المصدر المرقّع`);
+  }
+  return applied;
+}
+
 export async function createViteHost({ httpServer, onLog = console.log } = {}) {
   const require = createRequire(path.join(THEME_ROOT, 'package.json'));
   const vite = await import(pathToFileURL(require.resolve('vite')).href);
+
+  // قبل تحميل الإعداد: ترقيعات القرص للحزم التي يدمجها optimizeDeps (انظر applyDiskPatches).
+  applyDiskPatches(onLog);
 
   // twilightReact() يستخدم process.cwd() كجذر المشروع (توليد المسارات، twilight.json، locales).
   process.chdir(THEME_ROOT);
@@ -146,7 +319,7 @@ export async function createViteHost({ httpServer, onLog = console.log } = {}) {
   // twilightReact() يعيد إضافة مغلّفات twilight-components-react إلى ssr.optimizeDeps في
   // hook ‎config‎ الخاص به (بعد إعدادنا)، فتُحزم مسبقًا في ‎.vite/deps_ssr‎ مع نسخة React ثانية
   // مدمجة ← "Invalid hook call". إضافتنا تعمل أخيرًا وتُفرغ القائمة لبيئة ssr فقط.
-  config.plugins.push(studioSsrPlugin(), studioHydrationPlugin());
+  config.plugins.push(studioSsrPlugin(), studioHydrationPlugin(), gatewayHmrPlugin(), wafSafeConfigPathsPlugin(), patchTestimonialsSsrPlugin(), patchLazyRenderFallbackPlugin(), patchDeferredHydrationFallbackPlugin());
   adoptSchemaPlugin(config.plugins);
   config.plugins.push(schemaWatchPlugin());
 

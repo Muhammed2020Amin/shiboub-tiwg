@@ -87,6 +87,37 @@ export function loadStudioConfig() {
   };
 }
 
+// ── مضيفون إضافيون للنشر خلف وكلاء (STUDIO_ALLOWED_HOSTS) ──
+/** مفصولة بفاصلة؛ البادئة «.» تعني النطاق وكل نطاقاته الفرعية. */
+export const EXTRA_HOSTS = String(process.env.STUDIO_ALLOWED_HOSTS || '')
+  .split(',')
+  .map((h) => h.trim().toLowerCase())
+  .filter(Boolean);
+
+/**
+ * نطاق لوحات المعاينة (preview-*.space-z.ai): بوابة المنصة تعيد كتابة Host إلى نطاقها
+ * الداخلي (‎*.fcapp.run‎) وتضع النطاق الفرعي الحقيقي للزائر في ترويسة Abc — فلا يصلنا
+ * المضيف العام في ترويسات الوكيل المعتادة (x-forwarded-host يحمل نطاق البوابة نفسها).
+ * عند ضبط STUDIO_ABC_ORIGIN (مثل ‎.space-z.ai‎) نستمد أصل الزائر https://{Abc}{القيمة}‎.
+ * نثق بالترويسة فقط حين يكون Host نطاقًا عامًا من EXTRA_HOSTS (مسار البوابة الفعلي)،
+ * لا من loopback أو شبكة خاصة — فلا يُتَزَيّف محليًا؛ وبدون المتغير لا يتغير أي سلوك.
+ */
+export const ABC_ORIGIN_SUFFIX = (() => {
+  const v = String(process.env.STUDIO_ABC_ORIGIN || '').trim().toLowerCase();
+  return v ? (v.startsWith('.') ? v : `.${v}`) : '';
+})();
+const ABC_VALUE_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*$/;
+const LOOPBACK_OR_PRIVATE = /^(?:localhost$|::1$|\[?::1\]?$|(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.))/;
+export function abcPublicHost(req) {
+  if (!ABC_ORIGIN_SUFFIX) return null;
+  const host = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+  if (!host || LOOPBACK_OR_PRIVATE.test(host)) return null;
+  if (!EXTRA_HOSTS.some((h) => host === h || host.endsWith(`.${h.replace(/^\./, '')}`))) return null;
+  const abc = String(req.headers.abc || '').trim().toLowerCase();
+  if (!abc || !ABC_VALUE_RE.test(abc)) return null;
+  return `${abc}${ABC_ORIGIN_SUFFIX}`;
+}
+
 export function saveStudioConfig(patch) {
   runtimeOverride = { ...runtimeOverride, ...patch };
   const current = readSavedConfig();

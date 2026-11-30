@@ -35,7 +35,7 @@
             "whatsapp_countries": [],
             "whatsapp_merchant_allowed": false,
             "login_tab": false,
-            "user_country": "US",
+            "user_country": "HK",
             "config": null
           },
           "cart": {
@@ -303,14 +303,17 @@
           "default_font_name": "خط سلة الافتراضي (جديد)",
           "translations_hash": "1789908891",
           "sticky_add_to_cart": true,
+          "product_card_layout": "vertical",
           "salla_theme_framework": "react",
           "is_more_button_enabled": true,
+          "product_card_img_ratio": "auto",
           "slider_background_size": "cover",
           "vertical_fixed_products": false,
           "enable_add_product_toast": true,
           "product_show_breadcrumbs": true,
           "squar_photo_bg_image_size": "cover",
           "is_show_more_detail_enabled": true,
+          "product_options_collapsible": true,
           "notify_when_available_in_card": true,
           "product_index_show_breadcrumbs": true,
           "is_breadcrumbs_enabled": true
@@ -562,13 +565,13 @@
         "avatar": "https://cdn.assets.salla.network/prod/stores/themes/default/assets/images/avatar_male.png",
         "is_hidden_name": null,
         "default_geo_location": {
-          "lat": 45.59456,
-          "lng": -121.17868
+          "lat": 22.27832,
+          "lng": 114.17469
         },
         "first_name": null,
         "last_name": null,
         "is_notifiable": false,
-        "fetched_at": "2026-11-27",
+        "fetched_at": "2026-11-28",
         "gender": "",
         "birthday": null
       },
@@ -653,10 +656,12 @@
           "extra": {
             "version": "1.1922.1",
             "headers": {
-              "s-app-os": "browser",
-              "s-app-version": "2.14.363",
               "s-source": "twilight",
-              "s-theme-type": "react"
+              "s-ray": "50",
+              "s-app-version": "2.14.363",
+              "s-app-os": "browser",
+              "s-theme-type": "react",
+              "s-cf-proxy-whitelist-id": "019a2f78-a64c-7edb-proxy-whitelist-id-9a3a-17afda90f03a"
             }
           }
         }
@@ -669,5 +674,5 @@
       "experiment_running": true
     }
   },
-  "recorded_at": "2026-11-26T23:52:16.284Z"
+  "recorded_at": "2026-11-28T20:19:56.659Z"
 }

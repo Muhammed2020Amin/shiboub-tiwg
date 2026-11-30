@@ -54,123 +54,6 @@
         "path": "home.enhanced-slider"
       },
       {
-        "ar": {
-          "title": ""
-        },
-        "key": "2b1b130b-5b37-422a-9683-e0fd367460c0",
-        "links": [
-          {
-            "ar": {
-              "title": "عطر رجالي"
-            },
-            "icon": "sicon-packed-box",
-            "image": "https://cdn.files.salla.network/other/1510890315/c2b6b4f5-4134-4b96-9072-bc73674417ab-original.webp",
-            "__hidden": "",
-            "title": "عطر رجالي"
-          },
-          {
-            "ar": {
-              "title": "عطر شرقي"
-            },
-            "icon": "sicon-fabric-swatch",
-            "image": "https://cdn.files.salla.network/other/1510890315/9d293706-07c3-485d-80d5-fe7650ae274a-original.webp",
-            "__hidden": "",
-            "title": "عطر شرقي"
-          },
-          {
-            "ar": {
-              "title": "فرنسيات"
-            },
-            "icon": "sicon-cake",
-            "image": "https://cdn.files.salla.network/other/1510890315/25e3508a-cc6d-4a9c-bf67-89ed95a18030-original.webp",
-            "__hidden": "",
-            "title": "فرنسيات"
-          },
-          {
-            "ar": {
-              "title": "عود فاخر"
-            },
-            "icon": "sicon-game-controller-alt",
-            "image": "https://cdn.files.salla.network/other/1510890315/15138cfc-cf8f-4f97-834c-0e16aac5f8e6-original.webp",
-            "__hidden": "",
-            "title": "عود فاخر"
-          },
-          {
-            "ar": {
-              "title": "عطر نسائي"
-            },
-            "icon": "sicon-barcode-scan",
-            "image": "https://cdn.files.salla.network/other/1510890315/2f269add-6253-4891-a875-299e47cd592e-original.webp",
-            "__hidden": "",
-            "title": "عطر نسائي"
-          },
-          {
-            "ar": {
-              "title": "مسك أبيض"
-            },
-            "icon": "sicon-inbox-full",
-            "image": "https://cdn.files.salla.network/other/1510890315/c2254166-055b-4089-8c11-fa545425e110-original.webp",
-            "__hidden": "",
-            "title": "مسك أبيض"
-          },
-          {
-            "ar": {
-              "title": "عنبر دافئ"
-            },
-            "icon": "sicon-calendar-date",
-            "image": "https://cdn.files.salla.network/other/1510890315/3e789966-ba6a-4f40-bfd4-2b478d8316e5-original.webp",
-            "__hidden": "",
-            "title": "عنبر دافئ"
-          },
-          {
-            "ar": {
-              "title": "حمضيات"
-            },
-            "en": {
-              "title": ""
-            },
-            "icon": "sicon-store2",
-            "image": "https://cdn.files.salla.network/other/1510890315/a3c13805-1348-41b1-99a0-cd16d7773da7-original.webp",
-            "__hidden": false,
-            "title": "حمضيات"
-          },
-          {
-            "ar": {
-              "title": "ورد دمشقي"
-            },
-            "en": {
-              "title": ""
-            },
-            "icon": "sicon-store2",
-            "image": "https://cdn.files.salla.network/other/1510890315/25947e14-43cb-49a1-af03-31a532874134-original.webp",
-            "__hidden": false,
-            "title": "ورد دمشقي"
-          },
-          {
-            "ar": {
-              "title": "هديا عطرية"
-            },
-            "en": {
-              "title": ""
-            },
-            "icon": "sicon-store2",
-            "image": "https://cdn.files.salla.network/other/1510890315/90efaef3-fe8d-4751-90bd-159ae2336815-original.webp",
-            "__hidden": false,
-            "title": "هديا عطرية"
-          }
-        ],
-        "versions": null,
-        "show_cats": false,
-        "show_controls": true,
-        "channel_visibility": {
-          "desktop": true,
-          "mobile": true
-        },
-        "merge_with_top_component": false,
-        "title": "",
-        "path": "home.main-links"
-      },
-      {
         "items": [
           {
             "url": "https://demostore.salla.sa/en/dev-vgckq3fssfhjewwi/offers",
@@ -189,37 +72,6 @@
         "position": 1,
         "key": null,
         "path": "photos-slider",
-        "channel_visibility": {
-          "desktop": true,
-          "mobile": true
-        }
-      },
-      {
-        "products": {
-          "source": "latest"
-        },
-        "title": "وصل حديثاً",
-        "limit": 10,
-        "isVertical": true,
-        "display_all_url": "https://demostore.salla.sa/en/dev-vgckq3fssfhjewwi/latest-products",
-        "position": 1,
-        "key": null,
-        "path": "fixed-products",
-        "channel_visibility": {
-          "desktop": true,
-          "mobile": true
-        }
-      },
-      {
-        "products": {
-          "source": "latest"
-        },
-        "title": "وصل للتو",
-        "limit": 8,
-        "display_all_url": "https://demostore.salla.sa/en/dev-vgckq3fssfhjewwi/latest-products",
-        "position": 1,
-        "key": null,
-        "path": "products-slider",
         "channel_visibility": {
           "desktop": true,
           "mobile": true
@@ -559,5 +411,5 @@
       }
     ]
   },
-  "recorded_at": "2026-11-26T23:52:18.839Z"
+  "recorded_at": "2026-11-28T20:15:27.978Z"
 }
