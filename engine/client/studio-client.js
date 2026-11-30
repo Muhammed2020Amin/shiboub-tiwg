@@ -247,7 +247,7 @@ function reportLocation() {
 
 void readyRouter().then((router) => {
   reportLocation();
-  const unsubscribe = router.subscribe('onResolved', () => queueMicrotask(reportLocation));
+  const unsubscribe = router.subscribe('onResolved', () => queueMicrotask(() => { reportLocation(); paintMockPricingNotice(); }));
   window.addEventListener('pagehide', () => unsubscribe(), { once: true });
   if (myDraft() && !ssrHadDraft) scheduleRefresh('draft-rehydrate');
   post({ kind: 'ready', path: currentPath() });
@@ -263,3 +263,20 @@ window.__STUDIO__ = {
     return (await readyRouter()).navigate({ href: next.pathname + next.search + next.hash });
   },
 };
+
+
+// Official cart widgets accept numeric totals; make incomplete mock assumptions visible alongside them.
+function paintMockPricingNotice() {
+  if (runtime.mode !== 'mock' || !runtime.pricing?.warnings?.length) return;
+  if (!/\/(cart|checkout)(?:\/|$)/.test(location.pathname)) { document.getElementById('studio-mock-pricing-notice')?.remove(); return; }
+  if (document.getElementById('studio-mock-pricing-notice')) return;
+  const note = document.createElement('aside');
+  note.id = 'studio-mock-pricing-notice'; note.setAttribute('role', 'status');
+  note.textContent = /^\/(?:dev-[^/]+\/)?en(?:\/|$)/.test(location.pathname)
+    ? 'Local simulation: tax or shipping settings are incomplete. Totals may be estimates, not a final quote. Configure mock pricing in the editor.'
+    : 'محاكاة محلية: إعدادات الضريبة أو الشحن غير مكتملة؛ قد تكون الأرقام تقديرية وليست عرض سعر نهائيًا. أكمل تسعير المحاكاة في المحرر.';
+  note.style.cssText = 'position:fixed;bottom:12px;inset-inline:12px;max-width:680px;margin:auto;padding:12px 16px;background:#fffbeb;color:#713f12;border:1px solid #f59e0b;border-radius:10px;z-index:9999;font:14px/1.7 system-ui;box-shadow:0 3px 12px #0002';
+  document.body.append(note);
+}
+window.addEventListener('studio:router-ready', paintMockPricingNotice);
+if (window.__STUDIO_ROUTER_LIFECYCLE__?.status === 'ready') paintMockPricingNotice();

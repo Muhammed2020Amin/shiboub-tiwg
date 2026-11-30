@@ -108,7 +108,7 @@ def main():
             frame = page.locator('#preview-frame').content_frame
             frame_token = frame.locator('body').evaluate("()=>decodeURIComponent(document.cookie.split('; ').find(v=>v.startsWith('token='))?.slice(6)||'')")
             assert frame_token == token_a, 'SDK token did not return to selected store A'
-            response = context.request.post(base + '/__studio/checkout?_store=' + a, form={'store_id': a, 'lang': 'ar', 'city': 'QA City', 'street': 'QA Street', 'payment': 'cod'}, max_redirects=0)
+            response = context.request.post(base + '/__studio/checkout?_store=' + a, form={'store_id': a, 'lang': 'ar', 'city': 'QA City', 'street': 'QA Street', 'payment': 'cod', 'allow_estimate': '1'}, max_redirects=0)
             assert response.status == 303, (response.status, response.text()[:300])
             assert len(api('/store/v1/orders')['json']['data']) == 1
             switch(b)

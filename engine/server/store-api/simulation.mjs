@@ -16,6 +16,7 @@
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { INTERNAL_API_BASE, PORT } from '../config.mjs';
+import { commerceProfile, calculateCartPricing, normalizeCommerceOverrides, roundMoney, productCurrency, currencyCode } from './simulation-commerce.mjs';
 import { allFixtures } from './fixtures.mjs';
 import { fixtureBelongsToStore } from '../store-resources.mjs';
 import { simulationDb, simulationEntry, simulationStoreId, withSimulationStore, persistSimulation, emptySimulation, simulationFileForStore, legacySimulationOwner } from './simulation-state.mjs';
@@ -26,9 +27,6 @@ export const SIM_COOKIE = 'studio_sim';
 export const SIM_HEADER = 'x-studio-sim';
 export const OTP_CODE = process.env.STUDIO_OTP_CODE || '1111';
 export const COUPONS = { STUDIO10: { type: 'percentage', value: 10 }, FREESHIP: { type: 'free_shipping', value: 0 } };
-const FREE_SHIPPING_MIN = 300;
-const SHIPPING_COST = 25;
-const VAT = 0.15;
 const TOKEN_TTL_S = 30 * 24 * 3600;
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 const MAX_SESSIONS = 2000;
@@ -55,7 +53,7 @@ const fail = (status, message, extra = {}) => {
 };
 const clean = (v, max = 160) => String(v ?? '').trim().slice(0, max);
 const storeIdNum = () => Number(simulationStoreId());
-const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const roundPrice = (n) => roundMoney(Number(n) || 0, commerceProfile().currency);
 
 // ───────────────────────── JWT محلي ─────────────────────────
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
@@ -142,24 +140,25 @@ export function simulationAuthForPage(req, storeId) {
 }
 
 // ───────────────────────── ذاكرة المنتجات (الكتالوج من الردود نفسها) ─────────────────────────
-const productMemory = () => simulationEntry().products; // per-store, then language and ID
+const productMemory = () => simulationEntry().products; // per-store, then currency, language and ID
 const looksLikeProduct = (p) => p && typeof p === 'object' && p.id != null && typeof p.name === 'string' && ('price' in p || 'sale_price' in p);
 /** يُستدعى لكل رد GET يمر عبر الـ Store API: يتذكر المنتجات لتسعير السلة والمفضلة. */
-export function rememberProducts(lang, apiPath, body, storeId) {
-  return withSimulationStore(storeId, () => rememberProductsHere(lang, apiPath, body));
+export function rememberProducts(lang, apiPath, body, storeId, currency) {
+  return withSimulationStore(storeId, () => rememberProductsHere(lang, apiPath, body, currency));
 }
-function rememberProductsHere(lang, apiPath, body) {
+function rememberProductsHere(lang, apiPath, body, currency) {
   if (!/^\/products(?:\/|$)/.test(apiPath)) return;
   const d = body?.data;
   const rows = Array.isArray(d) ? d : looksLikeProduct(d) ? [d] : [];
   for (const p of rows) {
     if (!looksLikeProduct(p)) continue;
-    const prev = productMemory().get(`${lang}:${p.id}`);
+    const code = productCurrency(p) || currencyCode(currency) || commerceProfile().currency || '?';
+    const prev = productMemory().get(`${code}:${lang}:${p.id}`);
     // تفاصيل المنتج أغنى من صف القائمة — لا نستبدلها بصف أفقر.
     if (prev && prev.__details && !/\/details$/.test(apiPath)) continue;
-    const entry = /\/details$/.test(apiPath) ? { ...p, __details: true } : p;
-    productMemory().set(`${lang}:${p.id}`, entry);
-    productMemory().set(`*:${p.id}`, entry);
+    const entry = { ...p, __pricing_currency: code === '?' ? null : code, ...(/\/details$/.test(apiPath) ? { __details: true } : {}) };
+    productMemory().set(`${code}:${lang}:${p.id}`, entry);
+    productMemory().set(`${code}:*:${p.id}`, entry);
     while (productMemory().size > 2000) productMemory().delete(productMemory().keys().next().value);
   }
 }
@@ -167,33 +166,35 @@ function rememberProductsHere(lang, apiPath, body) {
 function warmFromFixtures() {
   if (Date.now() - simulationEntry().warmedAt < 30_000) return;
   simulationEntry().warmedAt = Date.now();
-  for (const fx of allFixtures()) if (fx.request?.method === 'GET' && fx.status < 400 && fixtureBelongsToStore(fx, simulationStoreId(), { allowLegacy: true })) rememberProducts(fx.request.lang || 'ar', fx.request.path || '', fx.body);
+  for (const fx of allFixtures()) if (fx.request?.method === 'GET' && fx.status < 400 && fixtureBelongsToStore(fx, simulationStoreId(), { allowLegacy: true })) {
+    let currency; try { currency = JSON.parse(fx.request.scope)[1]; } catch {}
+    rememberProducts(fx.request.lang || 'ar', fx.request.path || '', fx.body, undefined, currency);
+  }
 }
 async function getProduct(id, lang) {
-  let hit = productMemory().get(`${lang}:${id}`) || productMemory().get(`*:${id}`);
-  if (hit) return hit;
   warmFromFixtures();
-  hit = productMemory().get(`${lang}:${id}`) || productMemory().get(`*:${id}`);
+  const code = commerceProfile().currency || '?';
+  const hit = productMemory().get(`${code}:${lang}:${id}`) || productMemory().get(`${code}:*:${id}`);
   if (hit) return hit;
   try {
-    const r = await fetch(`${INTERNAL_API_BASE}/products/${encodeURIComponent(id)}/details`, { headers: { 'accept-language': lang, lang, 'x-studio-store': simulationStoreId() } });
+    const r = await fetch(`${INTERNAL_API_BASE}/products/${encodeURIComponent(id)}/details`, { headers: { 'accept-language': lang, lang, 'x-studio-store': simulationStoreId(), ...(code !== '?' ? { currency: code } : {}) } });
     if (r.ok) {
       const j = await r.json();
-      if (looksLikeProduct(j?.data)) return j.data;
+      if (looksLikeProduct(j?.data)) { rememberProductsHere(lang, `/products/${id}/details`, j, code); return j.data; }
     }
   } catch {}
-  return productMemory().get(`*:${id}`) || null;
+  return productMemory().get(`${code}:*:${id}`) || null;
 }
 const amountOf = (v) => (typeof v === 'object' && v ? Number(v.amount) : Number(v)) || 0;
 // سعر البيع: sale_price صالح فقط إن كان > 0 وأقل من السعر (سلة ترسل 0 حين لا تخفيض).
 const priceOf = (p) => {
   const base = amountOf(p?.price);
   const sale = amountOf(p?.sale_price);
-  return round2(sale > 0 && (!base || sale < base || p?.is_on_sale) ? sale : base);
+  return roundPrice(sale > 0 && (!base || sale < base || p?.is_on_sale) ? sale : base);
 };
 const regularOf = (p) => {
   const reg = amountOf(p?.regular_price);
-  return round2(Math.max(reg, amountOf(p?.price), priceOf(p)));
+  return roundPrice(Math.max(reg, amountOf(p?.price), priceOf(p)));
 };
 const imageOf = (p) => p?.image?.url || (typeof p?.image === 'string' ? p.image : '') || p?.images?.[0]?.url || p?.thumbnail || '';
 // quantity = -1 أو null ← غير محدود في سلة.
@@ -235,7 +236,8 @@ function cartById(id, ident) {
 const isBareInternal = (req) => String(req.headers.host || '') === `127.0.0.1:${PORT}` && !req.headers['x-forwarded-host'] && !req.headers[SIM_HEADER];
 const anonymous = (ident) => !ident.account && !ident.session;
 function emptyCartView() {
-  return { id: null, user_id: null, store_id: storeIdNum(), count: 0, sub_total: 0, total_discount: 0, discount: 0, coupon: null, total: 0, tax_amount: 0, real_shipping_cost: 0, has_shipping: false, is_require_shipping: false, items: [], options: [], service_fees: [], simulation: true };
+  const quote = calculateCartPricing([], commerceProfile());
+  return { id: null, user_id: null, store_id: storeIdNum(), count: 0, ...quote, total_discount: 0, coupon: null, items: [], options: [], service_fees: [], simulation: true };
 }
 
 async function cartView(cart, lang, { withItems = true } = {}) {
@@ -256,8 +258,8 @@ async function cartView(cart, lang, { withItems = true } = {}) {
       price: unit,
       product_price: unit,
       original_price: regular,
-      total: round2(unit * row.quantity),
-      total_special_price: round2(unit * row.quantity),
+      total: roundPrice(unit * row.quantity),
+      total_special_price: roundPrice(unit * row.quantity),
       is_available: p ? p.is_available !== false && row.quantity <= stockOf(p) : false,
       is_hidden_quantity: false,
       is_on_sale: regular > unit,
@@ -270,32 +272,23 @@ async function cartView(cart, lang, { withItems = true } = {}) {
       detailed_offers: [],
       offer: null,
       requires_shipping: p?.is_require_shipping !== false,
+      is_free_shipping: p?.is_free_shipping === true,
+      is_taxable: typeof p?.is_taxable === 'boolean' ? p.is_taxable : null,
+      currency: productCurrency(p) || row.currency || null,
     });
   }
-  const subTotal = round2(lines.reduce((s, l) => s + l.total, 0));
+  const policy = commerceProfile();
   const coupon = cart.coupon && COUPONS[cart.coupon] ? cart.coupon : null;
-  const discount = coupon && COUPONS[coupon].type === 'percentage' ? round2((subTotal * COUPONS[coupon].value) / 100) : 0;
-  const needsShipping = lines.some((l) => l.requires_shipping);
-  const freeShip = subTotal >= FREE_SHIPPING_MIN || (coupon && COUPONS[coupon].type === 'free_shipping');
-  const shipping = needsShipping && lines.length && !freeShip ? SHIPPING_COST : 0;
-  const total = round2(subTotal - discount + shipping);
-  const count = lines.reduce((s, l) => s + l.quantity, 0);
-  for (const l of lines) delete l.requires_shipping;
+  const quote = calculateCartPricing(lines, policy, coupon ? COUPONS[coupon] : null);
+  const count = lines.reduce((sum, line) => sum + line.quantity, 0);
   const view = {
     id: cart.id,
     user_id: cart.owner.account ? Number(cart.owner.account) : null,
     store_id: storeIdNum(),
     count,
-    sub_total: subTotal,
-    total_discount: discount,
-    discount,
+    ...Object.fromEntries(Object.entries(quote).filter(([key]) => key !== 'lines')),
+    total_discount: quote.discount,
     coupon,
-    total,
-    tax_amount: round2(total - total / (1 + VAT)),
-    real_shipping_cost: shipping,
-    has_shipping: shipping > 0,
-    is_require_shipping: needsShipping,
-    free_shipping_bar: { minimum_amount: FREE_SHIPPING_MIN, has_free_shipping: subTotal >= FREE_SHIPPING_MIN, percent: Math.min(100, Math.round((subTotal / FREE_SHIPPING_MIN) * 100)), remaining: round2(Math.max(0, FREE_SHIPPING_MIN - subTotal)) },
     options: [],
     options_total: 0,
     service_fees: [],
@@ -304,13 +297,15 @@ async function cartView(cart, lang, { withItems = true } = {}) {
     should_refresh: false,
     simulation: true,
   };
-  if (withItems) view.items = lines;
+  if (withItems) view.items = quote.lines;
   return view;
 }
 
 async function addToCart(cart, productId, { quantity = 1, notes, options } = {}, lang) {
   const p = await getProduct(productId, lang);
   if (!p) fail(404, 'المنتج غير موجود في بيانات المتجر');
+  const currency = commerceProfile().currency;
+  if (productCurrency(p) && currency && productCurrency(p) !== currency) fail(409, 'عملة سعر المنتج لا تطابق عملة المحاكاة؛ لا يُنفّذ تحويل عملات تخميني');
   if (stockOf(p) < 1) fail(422, 'هذا المنتج غير متوفر حاليًا');
   const q = Math.max(1, Math.floor(Number(quantity) || 1));
   const line = cart.items.find((r) => String(r.product_id) === String(productId) && JSON.stringify(r.options || []) === JSON.stringify(options || []));
@@ -321,7 +316,7 @@ async function addToCart(cart, productId, { quantity = 1, notes, options } = {},
     if (notes != null) line.notes = clean(notes, 500);
   } else {
     if (cart.items.length >= MAX_LINES) fail(422, 'تجاوزت عدد بنود السلة');
-    cart.items.push({ id: Date.now() * 10 + crypto.randomInt(10), product_id: Number(productId) || String(productId), quantity: q, notes: clean(notes, 500), options: Array.isArray(options) ? options : [], name: p.name, image: imageOf(p), unit: priceOf(p) });
+    cart.items.push({ id: Date.now() * 10 + crypto.randomInt(10), product_id: Number(productId) || String(productId), quantity: q, notes: clean(notes, 500), options: Array.isArray(options) ? options : [], name: p.name, image: imageOf(p), unit: priceOf(p), currency: productCurrency(p) || currency });
   }
   cart.updated = Date.now();
 }
@@ -344,7 +339,7 @@ function userPayload(a) {
     gender: a.gender || '',
     birthday: a.birthday || null,
     language: a.language || 'ar',
-    currency: 'SAR',
+    currency: commerceProfile().currency,
     is_notifiable: true,
     is_hidden_name: false,
     pending_orders: (a.orders || []).filter((id) => simulationDb().orders[id]?.status?.slug === 'under_review').length,
@@ -359,7 +354,7 @@ export function configUser(a, base = {}, storeId) {
 }
 function configUserHere(a, base) {
   const u = userPayload(a);
-  return { ...base, id: u.id, type: 'user', email: u.email, mobile: u.mobile, first_name: u.first_name, last_name: u.last_name, avatar: u.avatar, language_code: base.language_code || u.language, currency_code: base.currency_code || 'SAR', country_code: u.country_code, is_notifiable: true, is_hidden_name: false, can_comment: true };
+  return { ...base, id: u.id, type: 'user', email: u.email, mobile: u.mobile, first_name: u.first_name, last_name: u.last_name, avatar: u.avatar, language_code: base.language_code || u.language, currency_code: u.currency, country_code: u.country_code, is_notifiable: true, is_hidden_name: false, can_comment: true };
 }
 function phoneFrom(body) {
   const number = clean(body.phone ?? body.mobile, 20).replace(/\D/g, '').replace(/^0+/, '');
@@ -370,14 +365,14 @@ function phoneFrom(body) {
 }
 
 // ───────────────────────── الطلبات ─────────────────────────
-const money = (amount) => ({ amount: round2(amount), currency: 'SAR' });
+const money = (amount, currency) => ({ amount: roundMoney(amount, currency), currency });
 const orderDate = (ms) => ({ date: new Date(ms).toISOString().replace('T', ' ').slice(0, 19) + '.000000', timezone_type: 3, timezone: 'Asia/Riyadh' });
 export function placeOrder(ident, options = {}) {
   return withSimulationStore(ident.storeId, () => placeOrderHere({ ...ident,
     account: ident.account ? simulationDb().accounts[ident.account.id] : null,
     session: ident.sid ? simulationDb().sessions[ident.sid] : null }, options));
 }
-async function placeOrderHere(ident, { address = {}, payment = 'cod', lang = 'ar', origin = '' } = {}) {
+async function placeOrderHere(ident, { address = {}, payment = 'cod', lang = 'ar', origin = '', allowEstimate = false } = {}) {
   const a = ident.account;
   if (!a) fail(401, 'سجّل الدخول لإتمام الطلب (محاكاة)');
   const cart = ownerCart(ident);
@@ -388,6 +383,9 @@ async function placeOrderHere(ident, { address = {}, payment = 'cod', lang = 'ar
   if (!city || !street) fail(422, 'المدينة والعنوان مطلوبان');
   const view = await cartView(cart, lang);
   for (const l of view.items) if (!l.is_available) fail(422, `«${l.product_name}» غير متوفر بالكمية المطلوبة`);
+  if (!view.currency || view.pricing.warnings.some((warning) => ['product_currency_mismatch', 'product_currency_unavailable'].includes(warning))) fail(422, 'عملة الأسعار غير متاحة أو غير متسقة؛ أكمل إعدادات المحاكاة');
+  if (!view.pricing.complete && allowEstimate !== true) fail(422, 'الضريبة أو الشحن غير مكتملين؛ أكمل إعدادات المحاكاة أو وافق صراحة على طلب تقديري محلي');
+  const currency = view.currency, moneyForOrder = (amount) => money(amount, currency);
   const id = simulationDb().seq++;
   const now = Date.now();
   const order = {
@@ -397,18 +395,18 @@ async function placeOrderHere(ident, { address = {}, payment = 'cod', lang = 'ar
     type: 'order',
     features: { shippable: view.is_require_shipping, digitalable: false, multiple_shipments_supported: false, show_weight: false, is_read: true },
     actions: { cancellable: true, reorderable: true, payable: false, rateable: false, invoice_printable: false },
-    customer: { id: a.id, first_name: a.first_name, last_name: a.last_name, name: `${a.first_name} ${a.last_name}`.trim(), mobile: a.phone?.number, mobile_code: a.phone?.code, email: a.email, country: 'السعودية', country_code: a.phone?.country || 'SA', city, currency: 'SAR' },
+    customer: { id: a.id, first_name: a.first_name, last_name: a.last_name, name: `${a.first_name} ${a.last_name}`.trim(), mobile: a.phone?.number, mobile_code: a.phone?.code, email: a.email, country: null, country_code: a.phone?.country || null, city, currency },
     receiver: { name: `${a.first_name} ${a.last_name}`.trim(), phone: a.phone ? `${a.phone.code}${a.phone.number}` : '', email: a.email || '' },
     amounts: {
-      sub_total: money(view.sub_total),
-      shipping_cost: money(view.real_shipping_cost),
-      cash_on_delivery: money(0),
-      tax: { percent: String(VAT * 100), amount: money(view.tax_amount) },
-      discounts: view.discount ? [{ title: view.coupon, code: view.coupon, discount: money(view.discount) }] : [],
-      total: money(view.total),
+      sub_total: moneyForOrder(view.sub_total),
+      shipping_cost: moneyForOrder(view.real_shipping_cost),
+      cash_on_delivery: moneyForOrder(0),
+      tax: { percent: view.pricing.tax_rate_percent === null ? null : String(view.pricing.tax_rate_percent), amount: moneyForOrder(view.tax_amount) },
+      discounts: view.discount ? [{ title: view.coupon, code: view.coupon, discount: moneyForOrder(view.discount) }] : [],
+      total: moneyForOrder(view.total),
     },
-    exchange_rate: { base_currency: 'SAR', exchange_currency: 'SAR', rate: '1.00000000' },
-    currency: 'SAR',
+    exchange_rate: { base_currency: currency, exchange_currency: currency, rate: '1.00000000' },
+    currency,
     urls: { customer: `${origin}/${lang}/account/orders/${id}`, rating: null, checkout: null, tracking: [], digital_content: null },
     status: { id: 566146469, name: lang === 'en' ? 'Under review (simulation)' : 'بإنتظار المراجعة (محاكاة)', slug: 'under_review', color: '#3b82f6', icon: 'sicon-time' },
     weight: null,
@@ -424,18 +422,19 @@ async function placeOrderHere(ident, { address = {}, payment = 'cod', lang = 'ar
       thumbnail: l.product_image,
       product_thumbnail: l.product_image,
       quantity: l.quantity,
-      amounts: { amount: money(l.price), original_price: money(l.original_price), total: money(l.total), tax: { percent: String(VAT * 100), amount: money(l.total - l.total / (1 + VAT)) } },
+      amounts: { amount: moneyForOrder(l.price), original_price: moneyForOrder(l.original_price), discount: moneyForOrder(l.discount), total: moneyForOrder(l.total_after_tax), tax: { percent: view.pricing.tax_rate_percent === null ? null : String(view.pricing.tax_rate_percent), amount: l.tax_amount === null ? null : moneyForOrder(l.tax_amount) } },
       product: { id: l.product_id, url: l.url, type: l.type },
       notes: l.notes,
       options: l.options,
       attachments: [],
     })),
-    shipping: view.is_require_shipping ? { id: 1, name: lang === 'en' ? 'Standard shipping (simulation)' : 'شحن عادي (محاكاة)', cost: money(view.real_shipping_cost), recipient: { name: `${a.first_name} ${a.last_name}`.trim(), address: `${city} — ${street}` } } : undefined,
+    shipping: view.is_require_shipping ? { id: 1, name: lang === 'en' ? 'Standard shipping (simulation)' : 'شحن عادي (محاكاة)', cost: moneyForOrder(view.real_shipping_cost), recipient: { name: `${a.first_name} ${a.last_name}`.trim(), address: `${city} — ${street}` } } : undefined,
     shipments: [],
     ratings: [],
     email_sent: false,
-    instructions: lang === 'en' ? 'This is a local simulated order — nothing was sent to Salla.' : 'طلب محاكاة محلي — لم يُرسل شيء إلى سلة.',
+    instructions: (view.pricing.complete ? '' : (lang === 'en' ? 'INCOMPLETE LOCAL ESTIMATE. ' : 'تقدير محلي غير مكتمل. ')) + (lang === 'en' ? 'This is a local simulated order — nothing was sent to Salla.' : 'طلب محاكاة محلي — لم يُرسل شيء إلى سلة.'),
     simulation: true,
+    pricing: structuredClone(view.pricing),
   };
   simulationDb().orders[id] = order;
   a.orders = [id, ...(a.orders || [])].slice(0, 200);
@@ -450,11 +449,12 @@ const twigOrder = (o) => ({
   reference_id: o.reference_id,
   status: o.status,
   currency: o.currency,
+  pricing: o.pricing,
   created_at: o.created_at,
   sub_total: o.amounts.sub_total.amount,
   shipping_cost: o.amounts.shipping_cost.amount || null,
   cash_on_delivery: o.amounts.cash_on_delivery.amount || null,
-  tax: { percent: Number(o.amounts.tax.percent), amount: o.amounts.tax.amount.amount },
+  tax: { percent: o.amounts.tax.percent === null ? null : Number(o.amounts.tax.percent), amount: o.amounts.tax.amount.amount },
   discounts: o.amounts.discounts.length ? o.amounts.discounts.map((d) => ({ title: d.title, name: d.title, discount: d.discount.amount })) : null,
   total: o.amounts.total.amount,
   options: [],
@@ -770,6 +770,9 @@ async function handleSimulationHere({ req, url, apiPath, lang, rawBody, origin }
   if (process.env.STUDIO_SIM_DISABLE === '1') return null;
   const r = routes.find((x) => x.method === req.method && x.re.test(apiPath) && (!x.when || x.when(url)));
   if (!r) return null;
+  warmFromFixtures();
+  const requested = req.headers.currency, baseCurrency = commerceProfile().currency;
+  if (/^\/cart(?:\/|$)/.test(apiPath) && requested && baseCurrency && requested !== baseCurrency) return { status: 409, body: { status: 409, success: false, error: { code: 'MOCK_CURRENCY_UNAVAILABLE', message: `المحاكاة تستخدم ${baseCurrency}؛ لا تتوفر أسعار موثوقة للعملة المطلوبة` } } };
   const ident = identify(req, { create: !isBareInternal(req) });
   const headers = {};
   try {
@@ -811,23 +814,35 @@ function simSummaryHere() {
   return {
     store_id: simulationStoreId(),
     file: path.relative(process.cwd(), simulationFileForStore(simulationStoreId())),
+    commerce: commerceProfile(),
     otp_code: OTP_CODE,
     coupons: Object.keys(COUPONS),
     sessions: Object.keys(simulationDb().sessions).length,
     carts: Object.values(simulationDb().carts).filter((c) => c.items.length).length,
     accounts: accounts.map((a) => ({ id: a.id, name: `${a.first_name} ${a.last_name}`.trim(), phone: a.phone ? `${a.phone.code}${a.phone.number}` : null, email: a.email, wishlist: (a.wishlist || []).length, orders: (a.orders || []).length })),
     orders: Object.keys(simulationDb().orders).length,
-    remembered_products: [...productMemory().keys()].filter((k) => k.startsWith('*:')).length,
+    remembered_products: [...productMemory().keys()].filter((k) => k.includes(':*:')).length,
   };
 }
 export function resetSimulation({ keepAccounts = false, storeId } = {}) {
   return withSimulationStore(storeId, () => resetSimulationHere(keepAccounts));
 }
 function resetSimulationHere(keepAccounts) {
+  const commerce_overrides = simulationDb().commerce_overrides;
   const secret = keepAccounts ? simulationDb().secret : emptySimulation().secret;
   const accounts = keepAccounts ? simulationDb().accounts : {};
   if (keepAccounts) for (const a of Object.values(accounts)) Object.assign(a, { wishlist: [], orders: [], cartId: null });
-  simulationEntry().db = { ...emptySimulation(), secret, accounts, seq: keepAccounts ? simulationDb().seq : 900000001 };
+  simulationEntry().db = { ...emptySimulation(), secret, accounts, commerce_overrides, seq: keepAccounts ? simulationDb().seq : 900000001 };
   changed('reset');
   return simSummary();
+}
+
+/** Explicit mock-only settings; does not modify Salla or past orders. */
+export function configureCommerce(overrides, storeId) {
+  return withSimulationStore(storeId, () => {
+    const normalized = normalizeCommerceOverrides(overrides), entry = simulationEntry(), previous = entry.db;
+    entry.db = { ...previous, commerce_overrides: normalized };
+    try { changed('commerce'); } catch (error) { entry.db = previous; throw error; }
+    return commerceProfile();
+  });
 }

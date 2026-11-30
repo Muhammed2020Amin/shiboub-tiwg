@@ -116,7 +116,7 @@ test('accounts/JWTs, wishlist, cart product cache and orders stay distinct with 
   assert.equal((await call('111', '/products/favorites')).body.data.length, 1);
   assert.equal((await call('222', '/products/favorites')).body.data.length, 0);
   const identA = sim.identityOf({ headers: { host: 'localhost:5180', authorization: `Bearer ${tokenA}` } }, { create: false, storeId: '111' });
-  const order = await sim.placeOrder(identA, { address: { city: 'Test city', street: 'Test street' } });
+  const order = await sim.placeOrder(identA, { address: { city: 'Test city', street: 'Test street' }, allowEstimate: true });
   assert.equal((await call('111', '/orders')).body.data.length, 1);
   assert.equal((await call('222', '/orders')).body.data.length, 0);
   assert.equal((await call('222', `/orders/${order.id}`)).status, 404);

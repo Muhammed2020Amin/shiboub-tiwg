@@ -5,7 +5,7 @@ import { loadStudioConfig, saveStudioConfig, DATA_MODES, THEME_ROOT } from './co
 import { requestLog, clearLiveCache, liveCacheStats } from './store-api/index.mjs';
 import { allFixtures, reloadFixtures } from './store-api/fixtures.mjs';
 import { upstreamHealth } from './store-api/upstream.mjs';
-import { simSummary, resetSimulation } from './store-api/simulation.mjs';
+import { simSummary, resetSimulation, configureCommerce } from './store-api/simulation.mjs';
 import { assertSyncIdle, diagnose, startSync, syncStatus, restore, listBackups } from './live-sync.mjs';
 import { assertMutationAllowed, hostAllowed, readJsonBody, broadcast } from './editor-api.mjs';
 
@@ -155,6 +155,15 @@ async function route(req, res, url) {
       throw Object.assign(new Error('Store context changed; reload the editor'), { statusCode: 409 });
   };
   if (p === '/api-studio/sim' && req.method === 'GET') { assertSimStore(); return json(res, 200, simSummary(simStoreId)); }
+  if (p === '/api-studio/sim/commerce' && req.method === 'POST') {
+    if (!sameOrigin(req)) return json(res, 403, { error: 'cross-origin' });
+    assertSimStore(true);
+    if (loadStudioConfig().mode !== 'mock') return json(res, 409, { error: 'Mock pricing settings are available in mock mode only' });
+    const body = await readStudioBody(req);
+    assertSimStore(true);
+    if (loadStudioConfig().mode !== 'mock') return json(res, 409, { error: 'Mock mode changed' });
+    return json(res, 200, { ok: true, commerce: configureCommerce(body.overrides, simStoreId) });
+  }
   if (p === '/api-studio/sim/reset' && req.method === 'POST') {
     if (!sameOrigin(req)) return json(res, 403, { error: 'cross-origin' });
     assertSimStore(true);

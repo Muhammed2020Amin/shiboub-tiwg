@@ -107,6 +107,9 @@ with sync_playwright() as p:
     ready(page)
     with page.expect_navigation(url=re.compile(r'/__studio/checkout'), timeout=30000):
         page.evaluate('() => salla.cart.submit()')
+    page.fill('input[name=city]', 'مدينة اختبار المحاكاة')
+    if page.locator('input[name=allow_estimate]').count():
+        page.check('input[name=allow_estimate]')
     page.fill('input[name=street]', 'حي الياسمين، شارع 12')
     page.check('input[value=card]')
     with page.expect_navigation(url=re.compile(r'/thankyou/\d+'), timeout=60000):

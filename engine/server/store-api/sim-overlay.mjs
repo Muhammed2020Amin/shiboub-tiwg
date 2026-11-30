@@ -3,6 +3,7 @@
 //            فيرى Salla.config.user = عميل، ويتطابق مع sub في التوكن كما يفحص SDK.
 //  - login.url ← صفحة الحسابات المحلية بدل accounts.salla.com (iframe نافذة الدخول)؛ نفس
 //            origin المتجر فيقبل salla-login-modal رسائلها (isTrustedMessage).
+import { commerceProfile } from './simulation-commerce.mjs';
 import { accountFromRequest, configUser } from './simulation.mjs';
 import { originFor } from './overlays.mjs';
 
@@ -15,6 +16,9 @@ export function simulationOverlay(ctx, status, body) {
   if (ctx.mode !== 'mock') return body;
   const data = { ...body.data };
   data.login = { ...(data.login || {}), url: `${originFor(ctx.req)}${ACCOUNTS_PATH}/${ctx.storeId}`, mode: 'sessionless' };
+  const commerce = commerceProfile(ctx.storeId);
+  if (commerce.currency) data.user = { ...(data.user || {}), currency_code: commerce.currency };
+  data.simulation_pricing = commerce;
   const account = accountFromRequest(ctx.req, ctx.storeId);
   if (account) data.user = configUser(account, data.user || {}, ctx.storeId);
   return { ...body, data };

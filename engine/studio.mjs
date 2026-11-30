@@ -31,6 +31,7 @@ import { createViteHost } from './server/vite-host.mjs';
 import { createSsrHandler, publicOrigin } from './server/ssr-runtime.mjs';
 import { simulationOverlay } from './server/store-api/sim-overlay.mjs';
 import { handleSimPages } from './server/sim-pages.mjs';
+import { commerceProfile } from './server/store-api/simulation-commerce.mjs';
 import { installSimulationStorage } from './client/simulation-storage.js';
 import { initializeStoreResources } from './server/store-resources.mjs';
 import { initializeSimulation, onSimChange, simSummary } from './server/store-api/simulation.mjs';
@@ -168,7 +169,9 @@ const server = http.createServer(async (req, res) => {
       return res.end('الاستوديو يبدأ… أعد التحميل بعد ثوانٍ');
     }
     // الـ origin الداخلي (apiBase + store.api + store.url) ← origin الزائر العام، مطلقًا.
-    const runtimeConfig = JSON.stringify({ mode: loadStudioConfig().mode, storeId: loadStudioConfig().storeId });
+    const runtime = loadStudioConfig();
+    const runtimeConfig = JSON.stringify({ mode: runtime.mode, storeId: runtime.storeId,
+      ...(runtime.mode === 'mock' ? { pricing: commerceProfile(runtime.storeId) } : {}) });
     // تعليق تعريف <salla-social-share> من الـ SDK حتى ترطيب محتوى الصفحة الحالية:
     // الـ SDK يُعرّف العنصر عند تحميل وحدته (~250ms) ويُعيد كتابة أبناءه (يزيل مرساة
     // <span slot="widget"> من SSR) قبل أن يصل React إلى الترطيب، فيفشل ترطيب صفحة

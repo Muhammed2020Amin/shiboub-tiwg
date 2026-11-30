@@ -7,7 +7,9 @@ import { publicOrigin } from './ssr-runtime.mjs';
 import { loadStudioConfig } from './config.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const money = (n, lang) => `${Number(n || 0).toLocaleString(lang === 'en' ? 'en-US' : 'ar-SA', { maximumFractionDigits: 2 })} ${lang === 'en' ? 'SAR' : 'ر.س'}`;
+export const formatSimulationMoney = (n, lang, currency) => currency
+  ? new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'ar', { style: 'currency', currency }).format(Number(n || 0))
+  : `${Number(n || 0).toLocaleString(lang === 'en' ? 'en-US' : 'ar')} ${lang === 'en' ? '(currency unavailable)' : '(العملة غير متاحة)'}`;
 
 /** الصفحات تُفتح بالتنقل (لا Authorization) — نقرأ JWT من كوكي token كما يفعل المحرك في SSR. */
 function withCookieToken(req) {
@@ -114,29 +116,38 @@ render(); post('ready',{});
 // ───────────────────────── صفحة الدفع ─────────────────────────
 function checkoutPage({ lang, cart, account, error, storeId, form = {} }) {
   const en = lang === 'en';
+  const money = (value) => esc(formatSimulationMoney(value, lang, cart?.currency));
+  const pricing = cart?.pricing;
+  const incomplete = pricing && !pricing.complete;
+  const taxLabel = pricing?.tax.status === 'unavailable' ? (en ? 'Tax unavailable' : 'الضريبة غير متاحة')
+    : pricing?.tax_rate_percent === 0 ? (en ? 'No tax configured' : 'الضريبة المضبوطة صفر')
+    : pricing?.prices_include_tax === true ? (en ? 'Includes tax' : 'يشمل الضريبة') : (en ? 'Tax shown separately' : 'الضريبة محسوبة على حدة');
   const L = en
-    ? { title: 'Checkout (simulation)', sub: 'Local studio checkout — no payment, nothing is sent to Salla.', items: 'Items', subtotal: 'Subtotal', discount: 'Discount', shipping: 'Shipping', free: 'Free', total: 'Total', tax: 'incl. VAT', address: 'Shipping address', city: 'City', street: 'Address', pay: 'Payment method', cod: 'Cash on delivery', bank: 'Bank transfer', card: 'Card (simulated)', place: 'Place order', back: 'Back to cart', empty: 'Your cart is empty.', login: 'Sign in from the store first to check out.' }
-    : { title: 'إتمام الطلب (محاكاة)', sub: 'دفع محلي للاستوديو — لا دفع حقيقي ولا يُرسل شيء إلى سلة.', items: 'المنتجات', subtotal: 'المجموع الفرعي', discount: 'الخصم', shipping: 'الشحن', free: 'مجاني', total: 'الإجمالي', tax: 'شامل الضريبة', address: 'عنوان الشحن', city: 'المدينة', street: 'العنوان', pay: 'طريقة الدفع', cod: 'الدفع عند الاستلام', bank: 'تحويل بنكي', card: 'بطاقة (محاكاة)', place: 'تأكيد الطلب', back: 'العودة للسلة', empty: 'السلة فارغة.', login: 'سجّل الدخول من المتجر أولًا لإتمام الطلب.' };
+    ? { title: 'Checkout (simulation)', sub: 'Local studio checkout — no payment, nothing is sent to Salla.', items: 'Items', subtotal: 'Subtotal', discount: 'Discount', shipping: 'Shipping', free: 'Free', total: 'Total', address: 'Shipping address', city: 'City', street: 'Address', pay: 'Payment method', cod: 'Cash on delivery', bank: 'Bank transfer', card: 'Card (simulated)', place: 'Place order', back: 'Back to cart', empty: 'Your cart is empty.', login: 'Sign in from the store first to check out.' }
+    : { title: 'إتمام الطلب (محاكاة)', sub: 'دفع محلي للاستوديو — لا دفع حقيقي ولا يُرسل شيء إلى سلة.', items: 'المنتجات', subtotal: 'المجموع الفرعي', discount: 'الخصم', shipping: 'الشحن', free: 'مجاني', total: 'الإجمالي', address: 'عنوان الشحن', city: 'المدينة', street: 'العنوان', pay: 'طريقة الدفع', cod: 'الدفع عند الاستلام', bank: 'تحويل بنكي', card: 'بطاقة (محاكاة)', place: 'تأكيد الطلب', back: 'العودة للسلة', empty: 'السلة فارغة.', login: 'سجّل الدخول من المتجر أولًا لإتمام الطلب.' };
   const body = !account
     ? `<p>${L.login}</p>`
     : !cart?.items?.length
       ? `<p>${L.empty}</p>`
       : `
   <div class="card"><h2>${L.items}</h2>
-    ${cart.items.map((i) => `<div class="line"><img src="${esc(i.product_image)}" alt=""><div class="grow"><b>${esc(i.product_name)}</b><small>× ${i.quantity}</small></div><span>${money(i.total, lang)}</span></div>`).join('')}
-    <div class="sum"><span>${L.subtotal}</span><span>${money(cart.sub_total, lang)}</span></div>
-    ${cart.discount ? `<div class="sum"><span>${L.discount} (${esc(cart.coupon)})</span><span>− ${money(cart.discount, lang)}</span></div>` : ''}
-    <div class="sum"><span>${L.shipping}</span><span>${cart.real_shipping_cost ? money(cart.real_shipping_cost, lang) : L.free}</span></div>
-    <div class="sum total"><span>${L.total} <small>${L.tax}</small></span><span>${money(cart.total, lang)}</span></div>
+    ${cart.items.map((i) => `<div class="line"><img src="${esc(i.product_image)}" alt=""><div class="grow"><b>${esc(i.product_name)}</b><small>× ${i.quantity}</small></div><span>${money(i.total)}</span></div>`).join('')}
+    <div class="sum"><span>${L.subtotal}</span><span>${money(cart.sub_total)}</span></div>
+    ${cart.discount ? `<div class="sum"><span>${L.discount} (${esc(cart.coupon)})</span><span>− ${money(cart.discount)}</span></div>` : ''}
+    <div class="sum"><span>${L.shipping}</span><span>${pricing?.shipping.status === 'unavailable' ? (en ? 'Unavailable — not assumed free' : 'غير متاح — لا يُفترض أنه مجاني') : cart.real_shipping_cost ? money(cart.real_shipping_cost) : L.free}</span></div>
+    <div class="sum total"><span>${incomplete ? (en ? 'Estimated total' : 'إجمالي تقديري') : L.total} <small>${taxLabel}</small></span><span>${money(cart.total)}</span></div>
+    <div class="sum"><span>${en ? 'Tax amount' : 'مبلغ الضريبة'}</span><span>${pricing?.tax.status === 'unavailable' ? (en ? 'Unavailable' : 'غير متاح') : money(cart.tax_amount)}</span></div>
+    ${incomplete ? `<div class="hint" role="status">${en ? 'Incomplete local estimate. Unknown tax or shipping charges are not included. Configure mock pricing in the editor; no payment is processed.' : 'تقدير محلي غير مكتمل؛ الرسوم المجهولة غير مضافة. أكمل إعدادات تسعير المحاكاة في المحرر. لا توجد دفعة مالية حقيقية.'}</div>` : ''}
   </div>
   <form method="post" class="card"><input type="hidden" name="store_id" value="${esc(storeId)}">
     <h2>${L.address}</h2>
-    <div class="row"><div><label>${L.city}</label><input name="city" required value="${esc(form.city || (en ? 'Riyadh' : 'الرياض'))}"></div>
+    <div class="row"><div><label>${L.city}</label><input name="city" required value="${esc(form.city || '')}"></div>
     <div><label>${L.street}</label><input name="street" required value="${esc(form.street || '')}"></div></div>
     <h2 style="margin-top:16px">${L.pay}</h2>
     ${['cod', 'bank', 'card'].map((p, i) => `<label class="radio"><input type="radio" name="payment" value="${p}" ${(form.payment || 'cod') === p || (!form.payment && i === 0) ? 'checked' : ''}> ${L[p]}</label>`).join('')}
     <input type="hidden" name="cart" value="${esc(cart.id)}"><input type="hidden" name="lang" value="${lang}">
-    <button type="submit">${L.place} — ${money(cart.total, lang)}</button>
+    ${incomplete ? `<label class="radio"><input type="checkbox" name="allow_estimate" value="1" required> ${en ? 'I accept an incomplete local simulated estimate, not an actual quote.' : 'أوافق على طلب محاكاة تقديري غير مكتمل، وليس عرض سعر فعليًا.'}</label>` : ''}
+    <button type="submit" ${!cart.currency || pricing?.warnings.some((warning) => ['product_currency_mismatch', 'product_currency_unavailable'].includes(warning)) ? 'disabled' : ''}>${L.place} — ${money(cart.total)}</button>
   </form>`;
   return `<!doctype html><html lang="${lang}" dir="${en ? 'ltr' : 'rtl'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${L.title}</title><style>${BASE_CSS}
@@ -194,7 +205,7 @@ fetch('/store/v1/auth/logout',{method:'POST',credentials:'include',headers:{'con
     const formLang = form.lang === 'en' ? 'en' : lang;
     try {
       const ident = identityOf(authReq, { create: false, storeId: config.storeId });
-      const order = await placeOrder(ident, { address: { city: form.city, street: form.street }, payment: form.payment, lang: formLang, origin: publicOrigin(req) });
+      const order = await placeOrder(ident, { address: { city: form.city, street: form.street }, payment: form.payment, lang: formLang, origin: publicOrigin(req), allowEstimate: form.allow_estimate === '1' });
       res.writeHead(303, { location: `/${formLang}/thankyou/${order.id}` });
       res.end();
     } catch (err) {

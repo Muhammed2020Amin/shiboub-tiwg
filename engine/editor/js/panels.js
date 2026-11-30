@@ -1,5 +1,6 @@
 // لوحات: التخصيص عبر الكود · المعاينة والنشر (الرصد الحي + الإحصاءات + الزائر: حقيقي في الحي/محاكاة في المحلي) · إعدادات المعاينة.
 import { $, $$, h, esc, ED, toast, commit, api, postToFrame, frame, renderers } from './core.js';
+import { pricingControls } from './simulation-pricing.js';
 import { confirmDialog } from './dialogs.js';
 
 // ───────────────────────── الكود المخصص ─────────────────────────
@@ -88,6 +89,7 @@ async function renderSim() {
     ${line('جلسات / سلال', `${sim.sessions} / ${sim.carts}`)}
     ${line('طلبات محاكاة', sim.orders)}
     <p class="epanel__hint">الوضع المحلي بلا اتصال: السلة والدخول والمفضلة والطلبات محاكاة محلية (${esc(sim.file || '')}). في الوضع الحي كل ذلك حقيقي في سلة.</p>`;
+  box.append(pricingControls(sim.commerce || {}, storeId));
   box.append(h('button', { class: 'btn btn--sm', html: '<i class="sicon-history" aria-hidden="true"></i> تصفير المحاكاة', onclick: async () => {
     if (!(await confirmDialog('تُحذف الحسابات والسلال والطلبات المحاكاة للمتجر المحدد فقط.', { title: 'تصفير المحاكاة؟', confirmLabel: 'تصفير', danger: true }))) return;
     if (ED.storeId !== storeId) return;
