@@ -171,7 +171,7 @@ export async function handleStoreApi(req, res, url) {
     }
 
     // 1) المحاكاة — في الوضع المحلي فقط. الوضع الحي لا يحاكي شيئًا.
-    const sim = real ? null : await handleSimulation({ req, url, apiPath, lang, rawBody, storeId, origin: originFor(req) });
+    const sim = real || syncing ? null : await handleSimulation({ req, url, apiPath, lang, rawBody, storeId, origin: originFor(req) });
     if (sim) {
       ({ status, body } = sim);
       if (sim.headers?.['set-cookie']) extraHeaders['set-cookie'] = sim.headers['set-cookie'];
@@ -221,13 +221,15 @@ export async function handleStoreApi(req, res, url) {
             if (winner) {
               ({ status, body } = winner);
               upstreamRaw = winner;
+              if (syncing && (status < 200 || status >= 300 || body?.success === false))
+                noteSynced(`${apiPath}${url.search}#${lang}`, false, req.headers['x-studio-sync'], status);
               source = syncing ? 'sync' : mode;
               Object.assign(extraHeaders, winner.headers || {});
               if (generation === cacheGeneration && (publicRead || syncing || (!real && req.method === 'GET')) && cacheable(winner)) {
                 cacheSet(cacheKey, { at: Date.now(), status, body });
-                if ((mode === 'record' || syncing) && !(shape !== 'engine' && /^\/component\/list/.test(apiPath))) {
+                if ((mode === 'record' || syncing) && (!syncing || (status >= 200 && status < 300 && body?.success !== false)) && !(shape !== 'engine' && /^\/component\/list/.test(apiPath))) {
                   saveFixture(fxReq, status, body);
-                  noteSynced(`${apiPath}${url.search}#${lang}`);
+                  noteSynced(`${apiPath}${url.search}#${lang}`, true, req.headers['x-studio-sync']);
                 }
               }
             } else {
@@ -237,6 +239,7 @@ export async function handleStoreApi(req, res, url) {
             }
           } catch (err) {
             if (!(err instanceof UpstreamUnavailable)) throw err;
+            if (syncing) noteSynced(`${apiPath}${url.search}#${lang}`, false, req.headers['x-studio-sync'], 503);
             // انقطاع: كاش قديم (أي عمر) ← fixture ← 503 — فورًا بلا انتظار مهلة لكل طلب.
             // في الوضع الحي للقراءات العامة فقط: سلة/دخول/مفضلة الزائر لا تُستبدل ببيانات محلية أبدًا.
             const hit = cached ? { fixture: cached } : real && !publicRead ? null : findFixture(fxReq, { strictCatalog: req.headers['x-studio-catalog'] === '1' });
@@ -285,6 +288,7 @@ export async function handleStoreApi(req, res, url) {
     }
     // رد سلة غير JSON (PDF/HTML) أو فارغ (204) يمر كما هو بلا طبقات
     if (real && upstreamRaw && (upstreamRaw.raw || upstreamRaw.empty)) {
+      if (syncing && status >= 300) noteSynced(`${apiPath}${url.search}#${lang}`, false, req.headers['x-studio-sync'], status);
       logRequest({ method: req.method, path: apiPath, query: url.search, lang, status, source, ms: Date.now() - started });
       res.writeHead(status, {
         'cache-control': 'no-store',
@@ -319,6 +323,7 @@ export async function handleStoreApi(req, res, url) {
     if (status === 502) console.error('[store-api]', apiPath, err);
   }
 
+  if (syncing && (status >= 300 || body?.success === false)) noteSynced(`${apiPath}${url.search}#${lang}`, false, req.headers['x-studio-sync'], status);
   logRequest({ method: req.method, path: apiPath, query: url.search, lang, status, source, ms: Date.now() - started });
   send(res, status, body, { 'x-studio-source': source, ...extraHeaders });
 }

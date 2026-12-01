@@ -1,3 +1,4 @@
+import { crawlSyncRoute, syncOutcome } from './sync-crawl.mjs';
 import { storeLanguages, routeLocale, FALLBACK_LOCALE } from '../client/locales.js';
 // المزامنة الحية مع متجر سلة (قراءة فقط — لا يُكتب شيء إلى سلة أبدًا).
 //
@@ -59,10 +60,10 @@ export function isSyncRequest(req) {
   return crypto.timingSafeEqual(Buffer.from(t), Buffer.from(active.token));
 }
 /** يُستدعى من الـ Store API بعد حفظ fixture أثناء المزامنة. */
-export function noteSynced(key, ok = true) {
-  if (!active) return;
+export function noteSynced(key, ok = true, token, status) {
+  if (!active || token !== active.token) return;
   if (ok) active.saved.add(key);
-  else active.skipped += 1;
+  else { active.skipped += 1; active.apiErrors.set(key, { source: 'store-api', request: key, status: status || null }); }
 }
 
 export function listBackups() {
@@ -114,19 +115,30 @@ export async function diagnose() {
 /** يبدأ المزامنة في الخلفية. يرمي { statusCode } إن كانت جارية أو الاتصال غير متاح. */
 export async function startSync({ lang, extraLangs = [] } = {}) {
   if (active || starting) throw Object.assign(new Error('مزامنة جارية بالفعل'), { statusCode: 409 });
+  const cfg = { ...loadStudioConfig() };
   starting = true;
   try {
-    const cfg = loadStudioConfig();
+    update({ state: 'running', phase: 'preparing', store_id: cfg.storeId, store_name: null,
+      id: null, backup: null, started_at: new Date().toISOString(), finished_at: null,
+      total: 0, done: 0, saved: 0, skipped: 0, succeeded: 0, expected: 0, failed_routes: 0,
+      results: [], errors: [], warnings: [], unavailable: [], current: null, reason: null, languages: [], languages_available: false }, true);
     const probe = await probeUpstream({ storeId: cfg.storeId });
     if (!probe.ok) {
-      update({ state: 'failed', reason: `تعذّر الوصول إلى سلة: ${probe.reason}`, finished_at: new Date().toISOString() }, true);
-      throw Object.assign(new Error(progress.reason), { statusCode: 503 });
+      throw Object.assign(new Error(`تعذّر الوصول إلى سلة: ${probe.reason}`), { statusCode: 503 });
     }
     // Explicit sync reads upstream even when the selected browsing mode is mock.
     // Fresh, store-pinned discovery is separate from the editor cache and never writes to Salla.
-    const discover = createPreviewCatalog({ read: (config, locale, route) => readPreviewSource({ ...config, mode: 'live' }, locale, route) });
+    const discoveryErrors = [];
+    const discover = createPreviewCatalog({ read: async (config, locale, route) => {
+      try {
+        const response = await readPreviewSource({ ...config, mode: 'live' }, locale, route);
+        if (response.status < 200 || response.status >= 300 || response.body?.success === false)
+          discoveryErrors.push({ source: 'discovery', lang: locale, path: route, status: response.status });
+        return response;
+      } catch (error) { discoveryErrors.push({ source: 'discovery', lang: locale, path: route, error: String(error.message || error) }); throw error; }
+    } });
     const languageSettings = await readPreviewSource({ ...cfg, mode: 'live' }, lang || FALLBACK_LOCALE, '/store/settings?include[]=store&include[]=languages');
-    if (languageSettings.status < 200 || languageSettings.status >= 300 || String(languageSettings.body?.data?.store?.id) !== cfg.storeId)
+    if (languageSettings.status < 200 || languageSettings.status >= 300 || languageSettings.body?.success === false || String(languageSettings.body?.data?.store?.id) !== cfg.storeId)
       throw Object.assign(new Error('تعذر التحقق من لغات المتجر قبل المزامنة'), { statusCode: 503 });
     const languages = storeLanguages(languageSettings.body?.data?.languages);
     const requested = lang ? [lang, ...extraLangs] : languages.filter((row) => row.supported).map((row) => row.code);
@@ -139,50 +151,71 @@ export async function startSync({ lang, extraLangs = [] } = {}) {
       throw Object.assign(new Error('تغيّر المتجر قبل بدء المزامنة — أعد المحاولة'), { statusCode: 409 });
     const { routes: unique, skipped: unavailable } = previewRoutePlan(catalogs);
     for (const row of languages.filter((row) => !row.supported)) unavailable.push({ type: 'language', lang: row.code, reason: 'لغة المتجر غير مدعومة في المحرك المثبت' });
+    const warnings = [];
+    if (!languages.length) warnings.push({ code: 'LANGUAGES_UNAVAILABLE', message: 'لغات المتجر غير متاحة؛ استُخدمت لغة المحرك الاحتياطية' });
+    for (const row of languages.filter((row) => !row.supported)) warnings.push({ code: 'UNSUPPORTED_LANGUAGE', lang: row.code, message: 'لغة متجر غير مدعومة في المحرك المثبت' });
     const backup = backupFixtures();
-    active = { token: crypto.randomBytes(24).toString('hex'), saved: new Set(), skipped: 0, storeId: cfg.storeId, mode: cfg.mode };
-    update({ state: 'running', languages: locales, languages_available: languages.length > 0, id: backup, store_id: cfg.storeId, store_name: probe.store?.name ?? null, started_at: new Date().toISOString(), finished_at: null, total: unique.length, unavailable, done: 0, current: null, saved: 0, errors: [], backup, reason: null }, true);
-    runCrawl(unique).catch((err) => update({ state: 'failed', reason: String(err?.message || err) }, true));
+    active = { token: crypto.randomBytes(24).toString('hex'), saved: new Set(), apiErrors: new Map(), skipped: 0, storeId: cfg.storeId, mode: cfg.mode };
+    update({ state: 'running', phase: 'crawling', warnings, languages: locales, languages_available: languages.length > 0, id: backup, store_id: cfg.storeId, store_name: probe.store?.name ?? null, started_at: new Date().toISOString(), finished_at: null, total: unique.length, unavailable, done: 0, current: null, saved: 0, errors: discoveryErrors, backup, reason: null }, true);
+    void runCrawl(unique, active, discoveryErrors, warnings).catch((error) => {
+      console.error('[sync]', error);
+      update({ state: 'failed', phase: 'finished', reason: String(error.message || error), finished_at: new Date().toISOString() });
+    });
     return progress;
+  } catch (error) {
+    active = null; // A failed initial progress write must not leave an unstarted job holding the lock.
+    update({ state: 'failed', phase: 'finished', current: null, reason: String(error.message || error),
+      errors: [{ source: 'preparation', error: String(error.message || error) }], finished_at: new Date().toISOString() }, true);
+    throw error;
   } finally { starting = false; }
 }
 
-async function runCrawl(routes) {
-  const errors = [];
-  let contextChanged = false;
+async function runCrawl(routes, job, discoveryErrors, warnings) {
+  const errors = [...discoveryErrors], results = [];
+  let interrupted = false;
+  const assertCurrent = () => {
+    const config = loadStudioConfig();
+    if (active !== job || config.storeId !== job.storeId || config.mode !== job.mode)
+      throw Object.assign(new Error('تغيّر المتجر أو المصدر أثناء المزامنة'), { code: 'STORE_CONTEXT_CHANGED' });
+  };
   try {
-    for (const [name, p] of routes) {
-      const config = loadStudioConfig();
-      if (config.storeId !== active.storeId || config.mode !== active.mode) {
-        contextChanged = true;
-        errors.push({ route: name, error: 'تغيّر المتجر أو المصدر أثناء المزامنة' });
-        break;
-      }
+    for (const [name, path] of routes) {
+      assertCurrent();
       update({ current: name });
       try {
-        const r = await fetch(`${INTERNAL_ORIGIN}${p}`, {
-          headers: { 'x-studio-sync': active.token, 'x-forwarded-host': SYNC_HOST, 'x-forwarded-proto': 'https', accept: 'text/html' },
-          redirect: 'manual',
-          signal: AbortSignal.timeout(60_000),
-        });
-        await r.arrayBuffer();
-        if (r.status >= 500) errors.push({ route: name, status: r.status });
-      } catch (err) {
-        errors.push({ route: name, error: String(err?.message || err) });
+        results.push(await crawlSyncRoute({ name, path, internalOrigin: INTERNAL_ORIGIN, publicOrigin: `https://${SYNC_HOST}`,
+          headers: { 'x-studio-sync': job.token, 'x-studio-store': job.storeId, 'x-forwarded-host': SYNC_HOST,
+            'x-forwarded-proto': 'https', accept: 'text/html' }, assertCurrent }));
+      } catch (error) {
+        const row = { route: name, path, outcome: 'failed', code: error.code || error.name || 'CRAWL_ERROR',
+          ...(error.status ? { status: error.status } : {}), redirects: error.redirects || [], final_path: error.final_path || path, error: String(error.message || error) };
+        results.push(row); errors.push(row);
+        if (error.code === 'STORE_CONTEXT_CHANGED') { interrupted = true; break; }
       }
-      update({ done: progress.done + 1, saved: active.saved.size, errors });
+      update({ done: results.length, saved: job.saved.size, results: [...results], errors: [...errors, ...job.apiErrors.values()] });
       if (upstreamHealth().state === 'down') {
-        errors.push({ route: name, error: `انقطع الاتصال بسلة: ${upstreamHealth().reason}` });
-        break;
+        interrupted = true; errors.push({ source: 'upstream', error: `انقطع الاتصال بسلة: ${upstreamHealth().reason}` }); break;
       }
     }
+    assertCurrent();
+  } catch (error) {
+    interrupted = true; errors.push({ source: 'crawl', code: error.code || 'CRAWL_ERROR', error: String(error.message || error) });
   } finally {
-    const saved = active.saved.size;
-    const skipped = active.skipped;
-    active = null;
-    reloadFixtures();
-    const broken = contextChanged || upstreamHealth().state === 'down';
-    update({ state: broken ? 'failed' : 'done', current: null, saved, skipped, errors, finished_at: new Date().toISOString(), fixtures: allFixtures().length, reason: contextChanged ? 'تغيّر المتجر أو المصدر أثناء المزامنة' : broken ? 'انقطع الاتصال أثناء المزامنة — ما حُفظ قبل الانقطاع باقٍ، ويمكن الاسترجاع' : null }, true);
+    const saved = job.saved.size, skipped = job.skipped;
+    errors.push(...job.apiErrors.values());
+    if (!saved) warnings.push({ code: 'NO_RESPONSES_SAVED', message: 'لم تُحفظ ردود Store API جديدة؛ نجاح صفحة HTML وحده لا يؤكد تحديث البيانات المحلية' });
+    let state = syncOutcome({ results, errors, warnings, saved, interrupted });
+    try { reloadFixtures(); } catch (error) { state = 'failed'; errors.push({ source: 'fixtures', error: String(error.message || error) }); }
+    const reason = state === 'done' ? null : state === 'partial'
+      ? 'اكتملت جزئيًا؛ توجد أخطاء أو قيود تغطية. راجع التفاصيل، وما حُفظ باقٍ ويمكن استرجاع النسخة الاحتياطية.'
+      : 'لم تكتمل المزامنة. راجع الأخطاء؛ ما حُفظ قبل الفشل باقٍ ويمكن استرجاع النسخة الاحتياطية.';
+    try {
+      update({ state, phase: 'finished', current: null, done: results.length, saved, skipped, results, errors, warnings,
+        succeeded: results.filter((row) => row.outcome === 'success').length,
+        expected: results.filter((row) => row.outcome.startsWith('expected-')).length,
+        failed_routes: results.filter((row) => row.outcome === 'failed').length,
+        finished_at: new Date().toISOString(), fixtures: allFixtures().length, reason }, true);
+    } finally { if (active === job) active = null; }
   }
 }
 

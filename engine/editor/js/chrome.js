@@ -240,13 +240,13 @@ function wireChromeTheme() {
 
 // ───────────────────────── المصدر الحي + نافذة API ─────────────────────────
 const MODE_LABEL = { mock: 'محلي بلا اتصال (محاكاة)', live: 'متجر سلة حي — حقيقي', record: 'تسجيل من سلة — حقيقي' };
-const SYNC_LABEL = { idle: 'لم تتم مزامنة', running: 'جارية…', done: 'اكتملت', failed: 'فشلت', restored: 'استُرجعت نسخة', interrupted: 'انقطعت' };
+const SYNC_LABEL = { idle: 'لم تتم مزامنة', running: 'جارية…', done: 'اكتملت', partial: 'اكتملت جزئيًا', failed: 'فشلت', restored: 'استُرجعت نسخة', interrupted: 'انقطعت' };
 const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString('ar-SA-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 export function paintLiveBadge() {
   const st = ED.status || {};
   const b = $('#live-badge');
   const t = $('#live-badge-text');
-  const sync = st.sync || {};
+  const sync = !st.sync?.store_id || st.sync.store_id === String(st.store_id) ? st.sync || {} : {};
   const up = st.upstream || {};
   b.classList.remove('is-live', 'is-mock', 'is-syncing');
   if (sync.state === 'running') {
@@ -284,10 +284,15 @@ function paintApiSync() {
   const box = $('#api-sync');
   const pct = sy.total ? Math.round((100 * (sy.done || 0)) / sy.total) : 0;
   box.innerHTML = `
+    ${sy.store_id && sy.store_id !== String(st.store_id) ? `<p class="epanel__hint">آخر مزامنة تخص المتجر ${esc(sy.store_id)}، وليست المتجر المحدد حاليًا.</p>` : ''}
     <div class="stat-line"><span>المزامنة</span><b>${esc(SYNC_LABEL[sy.state] || sy.state)}${sy.finished_at ? ' · ' + esc(fmtTime(sy.finished_at)) : ''}</b></div>
     ${sy.state === 'running' || sy.total ? `<div class="sync-progress" role="progressbar" aria-label="تقدم المزامنة" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>` : ''}
-    ${sy.state === 'running' ? `<p class="epanel__hint">${sy.done}/${sy.total} · ${esc(sy.current || '')} · حُفظ ${sy.saved} رد</p>` : ''}
-    ${sy.state === 'done' ? `<p class="epanel__hint">حُفظ ${sy.saved} رد · الإجمالي ${sy.fixtures ?? st.fixtures} fixture${sy.errors?.length ? ` · ${sy.errors.length} تحذير` : ''}</p>` : ''}
+    ${sy.state === 'running' ? `<p class="epanel__hint">${sy.phase === 'preparing' ? 'جارٍ التحقق من المتجر واكتشاف مساراته…' : ''} ${sy.done}/${sy.total} · ${esc(sy.current || '')} · حُفظ ${sy.saved} رد</p>` : ''}
+    ${['done', 'partial', 'failed'].includes(sy.state) ? `<p class="epanel__hint">حُفظ ${sy.saved || 0} رد · نجاح ${sy.succeeded || 0} · حالات متوقعة ${sy.expected || 0} · صفحات فاشلة ${sy.failed_routes || 0} · الإجمالي ${sy.fixtures ?? st.fixtures} fixture</p>` : ''}
+    ${sy.errors?.length ? `<details class="epanel__hint"><summary>أخطاء المزامنة (${sy.errors.length})</summary><ul>${sy.errors.map((row) => `<li>${esc(row.route || row.path || row.request || row.source || '')}: ${esc(row.error || row.status || row.code || '')}</li>`).join('')}</ul></details>` : ''}
+    ${sy.results?.length ? `<details class="epanel__hint"><summary>نتائج الصفحات والتحويلات (${sy.results.length})</summary><ul>${sy.results.map((row) => `<li>${esc(row.route)} · ${esc(row.status || row.code || '')} · ${esc(row.outcome)} · ${esc(row.final_path || row.path || '')}${row.redirects?.length ? `<ul>${row.redirects.map((hop) => `<li>${esc(hop.status)}: ${esc(hop.from)} → ${esc(hop.to)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul></details>` : ''}
+    ${sy.warnings?.length ? `<details class="epanel__hint"><summary>قيود التغطية (${sy.warnings.length})</summary><ul>${sy.warnings.map((row) => `<li>${esc(row.message || row.code || '')}${row.lang ? ` (${esc(row.lang)})` : ''}</li>`).join('')}</ul></details>` : ''}
+    ${sy.unavailable?.length ? `<p class="epanel__hint">أنواع صفحات مستبعدة/غير متاحة: ${sy.unavailable.length} — المزامنة لعينات المسارات وليست نسخة كاملة لكل منتجات وطلبات المتجر.</p>` : ''}
     ${sy.reason ? `<p class="epanel__hint text-ed-danger" role="alert">${esc(sy.reason)}</p>` : ''}
     <div class="stat-line"><span>fixtures محلية</span><b>${esc(st.fixtures ?? '—')}</b></div>`;
   const backups = ED.backups || [];
@@ -545,12 +550,13 @@ export function connectEvents({ reloadSchema }) {
   });
   es.addEventListener('sync-progress', (e) => {
     const p = JSON.parse(e.data || '{}');
+    if (p.store_id && p.store_id !== ED.storeId) return;
     const was = ED.status?.sync?.state;
     ED.status = { ...(ED.status || {}), sync: p };
     paintLiveBadge();
     if (!$('#api-overlay').classList.contains('hidden')) paintApiSync();
     if (was === 'running' && p.state !== 'running' && (!p.store_id || p.store_id === ED.storeId)) {
-      toast(p.state === 'done' ? `اكتملت المزامنة — حُفظ ${p.saved} رد` : `المزامنة: ${p.reason || p.state}`, p.state === 'done' ? 'success' : 'error');
+      toast(p.state === 'done' ? `اكتملت المزامنة — حُفظ ${p.saved} رد` : p.state === 'partial' ? `اكتملت المزامنة جزئيًا — حُفظ ${p.saved} رد؛ راجع التفاصيل` : `المزامنة: ${p.reason || p.state}`, p.state === 'done' ? 'success' : p.state === 'partial' ? 'warn' : 'error');
       invalidateStoreBlocks(); clearEntityCache(); ED.storeMenus = {}; ED.gallery = null; invalidatePagesList();
       refreshStatus(); reloadStoreData();
       loadFrame(ED.path);

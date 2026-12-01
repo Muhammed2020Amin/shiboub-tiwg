@@ -128,8 +128,8 @@ export const fetchUpstream=async({apiPath,storeId,reqHeaders})=>({status:200,bod
   const sync = await load('live-sync.mjs'), original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
   const urls = [];
-  globalThis.fetch = async (url, options) => { urls.push(String(url)); assert.equal(options.method || 'GET', 'GET'); return new Response('<html></html>'); };
-  const finished = new Promise((resolve) => { const off = sync.onSyncProgress((value) => { if (['done', 'failed'].includes(value.state)) { off(); resolve(value); } }); });
+  globalThis.fetch = async (url, options) => { urls.push(String(url)); assert.equal(options.method || 'GET', 'GET'); return new Response('<html></html>', { headers: { 'content-type': 'text/html' } }); };
+  const finished = new Promise((resolve) => { const off = sync.onSyncProgress((value) => { if (['done', 'partial', 'failed'].includes(value.state)) { off(); resolve(value); } }); });
   await sync.startSync(); const result = await finished;
   assert.deepEqual(result.languages, ['fr', 'fa']); assert.equal(result.languages_available, true);
   assert.ok(urls.some((url) => new URL(url).pathname === '/fr'));

@@ -188,7 +188,7 @@ export const fetchUpstream=(input)=>globalThis.__previewTestRead(input);`);
 
   // An explicit sync in mock must discover remote 778, not cached mock 880. HTML fetches are intercepted.
   const visited = [];
-  globalThis.fetch = async (url, options) => { visited.push(String(url)); assert.equal(options.method || 'GET', 'GET'); return new Response('<html></html>'); };
+  globalThis.fetch = async (url, options) => { visited.push(String(url)); assert.equal(options.method || 'GET', 'GET'); return new Response('<html></html>', { headers: { 'content-type': 'text/html' } }); };
   block = true;
   const starting = sync.startSync({ lang: 'ar', extraLangs: [] });
   // Yield until the stub settings read is waiting (no network and no live instance involved).
@@ -196,7 +196,7 @@ export const fetchUpstream=(input)=>globalThis.__previewTestRead(input);`);
   assert.throws(() => sync.assertSyncIdle(), { statusCode: 409 });
   assert.throws(() => sync.restore(), { statusCode: 409 });
   release();
-  const finished = new Promise((resolve) => { const off = sync.onSyncProgress((p) => { if (p.state === 'done' || p.state === 'failed') { off(); resolve(p); } }); });
+  const finished = new Promise((resolve) => { const off = sync.onSyncProgress((p) => { if (['done', 'partial', 'failed'].includes(p.state)) { off(); resolve(p); } }); });
   await starting;
   await finished;
   assert.ok(visited.some((url) => url.endsWith('/ar/x/p778')));
