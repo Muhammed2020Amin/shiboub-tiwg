@@ -8,17 +8,20 @@ const source = fs.readFileSync(new URL('../client/studio-client.js', import.meta
 const section = source.slice(source.indexOf('let refreshTimer = null;'), source.indexOf('// ───────────── 4)'));
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
 function harness(invalidate, draft = null, queryClient = {}, storeId = undefined) {
-  const messages = [], timers = new Map(), listeners = {};
+  const messages = [], timers = new Map(), listeners = {}, windowListeners = {}, documentListeners = {};
+  const doc = { visibilityState: 'visible', addEventListener(name, fn) { documentListeners[name] = fn; } };
+  let closed = 0, connections = 0;
   let timerId = 0;
   class EventSource {
+    constructor() { this.readyState = 1; connections++; }
     addEventListener(name, fn) { listeners[name] = fn; }
-    close() {}
+    close() { this.readyState = 2; closed++; }
   }
   const ctx = vm.createContext({
     readyRouter: async () => ({ options: { context: { queryClient } }, invalidate }),
     post: (m) => messages.push(m), currentPath: () => '/ar', performance,
     console: { warn() {} }, EventSource, myDraft: () => draft,
-    runtime: { mode: 'live', storeId }, patchSdkConfig() {}, window: { addEventListener() {} },
+    runtime: { mode: 'live', storeId }, patchSdkConfig() {}, window: { addEventListener(name, fn) { windowListeners[name] = fn; } }, document: doc,
     setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },
   });
@@ -26,6 +29,10 @@ function harness(invalidate, draft = null, queryClient = {}, storeId = undefined
   ctx.connect();
   return {
     refresh: ctx.refresh, messages,
+    hello: (meta) => listeners.hello({ data: typeof meta === 'string' ? meta : JSON.stringify(meta) }),
+    windowEvent: (name, event = {}) => windowListeners[name](event),
+    visibility(state) { doc.visibilityState = state; documentListeners.visibilitychange(); },
+    get connections() { return connections; }, get closed() { return closed; },
     emit: (event) => listeners['theme-change']({ data: JSON.stringify(event) }),
     flushTimers() { const pending = [...timers.values()]; timers.clear(); for (const fn of pending) fn(); },
     get timerCount() { return timers.size; },
@@ -104,5 +111,39 @@ test('SSE ignores another store even when the draft ID and revisions are identic
   h.emit({ scope: 'saved', draftId: 'same-draft', revision: 9 });
   assert.equal(h.timerCount, 0);
   h.emit({ scope: 'draft', store_id: '111', draftId: 'same-draft', revision: 9 });
+  assert.equal(h.timerCount, 1);
+});
+
+
+test('SSE hello reconciles both initial connection and missed changes after reconnection', async () => {
+  let calls = 0; const h = harness(async () => { calls++; }, null, {}, '111');
+  h.hello({ store_id: '111', revision: 4 });
+  assert.equal(h.timerCount, 1); h.flushTimers(); await h.refresh('settle');
+  const before = calls;
+  h.hello({ store_id: '111', revision: 8 });
+  assert.equal(h.timerCount, 1); h.flushTimers(); await h.refresh('settle');
+  assert.ok(calls > before);
+  h.hello({ store_id: '222', revision: 99 }); h.hello('malformed'); h.hello(null);
+  assert.equal(h.timerCount, 0);
+});
+
+test('recovery keeps a draft preview on its existing scoped transport, never applies event payload as state', async () => {
+  const h = harness(async () => {}, 'draft-own', {}, '111');
+  h.hello({ store_id: '111', revision: 99, state: { shouldNotApply: true } });
+  assert.equal(h.timerCount, 1);
+  h.flushTimers(); await h.refresh('settle');
+  assert.equal(h.messages.some(m => m.reason === 'events-sync'), true);
+});
+
+test('online, visibility and bfcache recovery refresh in-place and reopen only closed streams', async () => {
+  const h = harness(async () => {}, null, {}, '111');
+  assert.equal(h.connections, 1);
+  h.visibility('hidden'); assert.equal(h.timerCount, 0);
+  h.visibility('visible'); assert.equal(h.timerCount, 1);
+  h.windowEvent('online'); assert.equal(h.connections, 1);
+  h.flushTimers(); await h.refresh('settle');
+  h.windowEvent('pagehide'); assert.equal(h.closed, 1);
+  h.windowEvent('pageshow', { persisted: false }); assert.equal(h.connections, 1);
+  h.windowEvent('pageshow', { persisted: true }); assert.equal(h.connections, 2);
   assert.equal(h.timerCount, 1);
 });

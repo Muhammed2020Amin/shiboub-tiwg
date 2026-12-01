@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import vm from 'node:vm';
 import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
@@ -226,4 +227,49 @@ test('legacy recovery without a provable base is preserved but cannot silently c
   await core.restoreStoreSession('111'); await core.flush();
   assert.equal(core.ED.savedRevision, null); assert.equal(core.ED.state.settings.legacy, true);
   assert.equal(JSON.parse(sessionStorage.getItem('studio:recovery:111')).savedRevision, null);
+});
+
+
+function savedReconciler(core) {
+  const source = fs.readFileSync(new URL('../editor/js/chrome.js', import.meta.url), 'utf8');
+  const fn = source.slice(source.indexOf('export async function reconcileSavedSettings'), source.indexOf('export function connectEvents'));
+  const posts = [], renders = [];
+  const context = vm.createContext({ ED: core.ED, api: core.api, isDirty: core.isDirty,
+    adoptExternalSaved: core.adoptExternalSaved, toast: core.toast,
+    rememberStoreSession: core.rememberStoreSession, updateStatus: core.updateStatus,
+    postToFrame: (message) => posts.push(message), rerender: (...args) => renders.push(args) });
+  vm.runInContext(fn.replace('export ', '') + ';this.reconcile = reconcileSavedSettings;', context);
+  return { reconcile: context.reconcile, posts, renders };
+}
+
+test('reconnection hello adopts a newer saved revision in a clean editor and refreshes its frame in-place', async (t) => {
+  const core = await editor(t), sync = savedReconciler(core), latest = empty(); latest.settings.marker = 'new';
+  globalThis.fetch = async () => Response.json({ store_id: '111', revision: 3, saved: latest });
+  assert.equal(await sync.reconcile({ store_id: '111', revision: 3 }), true);
+  assert.equal(core.ED.state.settings.marker, 'new'); assert.equal(core.ED.savedRevision, 3);
+  assert.equal(sync.posts.length, 1); assert.equal(sync.posts[0].kind, 'refresh');
+  assert.equal(sync.renders.length, 1);
+});
+
+test('reconnection hello records a conflict but never rebases or replaces a dirty editor draft', async (t) => {
+  const core = await editor(t), sync = savedReconciler(core), latest = empty(); latest.settings.marker = 'external';
+  core.ED.state.settings.marker = 'local unsaved';
+  globalThis.fetch = async () => Response.json({ store_id: '111', revision: 3, saved: latest });
+  assert.equal(await sync.reconcile({ store_id: '111', revision: 3 }), false);
+  assert.equal(core.ED.state.settings.marker, 'local unsaved'); assert.equal(core.ED.savedRevision, 0);
+  assert.equal(core.ED.conflict.revision, 3); assert.equal(sync.posts.length, 0);
+});
+
+test('reconciliation ignores old/malformed/other-store metadata, failures and delayed old-store responses', async (t) => {
+  const core = await editor(t), sync = savedReconciler(core); let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error('offline'); };
+  for (const meta of [null, {}, { store_id: '222', revision: 99 }, { store_id: '111', revision: 0 }, { store_id: '111', revision: '1' }])
+    assert.equal(await sync.reconcile(meta), false);
+  assert.equal(calls, 0);
+  assert.equal(await sync.reconcile({ store_id: '111', revision: 1 }), false);
+  const entered = deferred(), gate = deferred();
+  globalThis.fetch = async () => { entered.resolve(); await gate.promise; return Response.json({ store_id: '111', revision: 5, saved: empty() }); };
+  const waiting = sync.reconcile({ store_id: '111', revision: 5 }); await entered.promise;
+  core.ED.storeId = '222'; gate.resolve();
+  assert.equal(await waiting, false); assert.equal(core.ED.savedRevision, 0); assert.equal(sync.posts.length, 0);
 });

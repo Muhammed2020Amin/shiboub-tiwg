@@ -513,10 +513,33 @@ export function applyBranding() {
 }
 
 // ───────────────────────── أحداث الخادم (SSE) ─────────────────────────
+// Catch up after a transport gap using the same guarded adoption as ordinary saves.
+// A dirty editor is never silently rebased; adoptExternalSaved records a conflict.
+export async function reconcileSavedSettings(meta) {
+  const storeId = ED.storeId;
+  if (!meta || meta.store_id !== storeId || !Number.isSafeInteger(meta.revision)
+    || (ED.savedRevision !== null && meta.revision <= ED.savedRevision)) return false;
+  const response = await api('/api-editor/state').catch(() => null);
+  if (!response || ED.storeId !== storeId || response.store_id !== storeId) return false;
+  const wasDirty = isDirty();
+  const adopted = adoptExternalSaved(response);
+  if (adopted) { rerender('all'); postToFrame({ kind: 'refresh' }); }
+  if (adopted || (ED.conflict && ED.conflict.revision === response.revision)) {
+    toast(wasDirty ? 'حُفظت تعديلات من تبويب آخر (مسودتك باقية)' : 'حُدّثت من تبويب آخر');
+    rememberStoreSession();
+    updateStatus();
+  }
+  return adopted;
+}
 export function connectEvents({ reloadSchema }) {
   const es = new EventSource('/api-editor/events');
   es.onopen = () => setHotState(true);
   es.onerror = () => setHotState(false);
+  es.addEventListener('hello', (e) => {
+    let meta;
+    try { meta = JSON.parse(e.data); } catch { return; }
+    void reconcileSavedSettings(meta);
+  });
   es.addEventListener('hot', (e) => {
     const d = JSON.parse(e.data || '{}');
     bumpHot(Array.isArray(d.files) ? d.files : d.file ? [d.file] : []);
@@ -529,13 +552,7 @@ export function connectEvents({ reloadSchema }) {
       bumpHot(['twilight.json']);
       toast('تغيّر twilight.json — أُعيد تحميل المخطط والمكتبة');
     } else if (evt.scope === 'saved' && evt.draftId !== ED.draftId) {
-      const r = await api('/api-editor/state').catch(() => null);
-      if (!r || r.store_id !== ED.storeId) return;
-      const wasDirty = isDirty();
-      if (adoptExternalSaved(r)) rerender('all');
-      toast(wasDirty ? 'حُفظت تعديلات من تبويب آخر (مسودتك باقية)' : 'حُدّثت من تبويب آخر');
-      rememberStoreSession();
-      updateStatus();
+      await reconcileSavedSettings(evt);
     }
   });
   es.addEventListener('studio-config', (e) => {

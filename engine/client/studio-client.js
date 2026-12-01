@@ -140,9 +140,19 @@ async function refresh(reason) {
   return refreshing;
 }
 
+let eventStream = null;
 function connectEvents() {
   if (typeof EventSource === 'undefined') return;
-  const es = new EventSource('/api-editor/events');
+  eventStream?.close();
+  const es = eventStream = new EventSource('/api-editor/events');
+  // hello is sent on BOTH first connection and reconnection. Events have no
+  // replay log: reconcile from the API instead of assuming no updates were missed.
+  es.addEventListener('hello', (e) => {
+    let meta;
+    try { meta = JSON.parse(e.data); } catch { return; }
+    if (!meta || meta.store_id !== runtime.storeId) return;
+    scheduleRefresh('events-sync');
+  });
   es.addEventListener('studio-config', (e) => {
     try {
       const next = JSON.parse(e.data);
@@ -156,7 +166,6 @@ function connectEvents() {
       scheduleRefresh('mode');
     } catch { /* Ignore malformed events; retain the last validated policy. */ }
   });
-  window.addEventListener('pagehide', () => es.close(), { once: true });
   es.addEventListener('theme-change', (e) => {
     let evt = {};
     try {
@@ -168,6 +177,18 @@ function connectEvents() {
     else if (evt.scope === 'saved' && (!draft || evt.draftId === draft)) scheduleRefresh('saved');
   });
 }
+
+// No polling or document reload: resume with the same scoped draft transport.
+function recoverUpdates(reason) {
+  if (!eventStream || eventStream.readyState === 2) connectEvents();
+  scheduleRefresh(reason);
+}
+window.addEventListener('online', () => recoverUpdates('online'));
+window.addEventListener('pagehide', () => { eventStream?.close(); eventStream = null; });
+window.addEventListener('pageshow', (e) => { if (e.persisted) recoverUpdates('pageshow'); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') recoverUpdates('visible');
+});
 
 // ───────────── 4) جسر المحرر ─────────────
 function currentPath() {
