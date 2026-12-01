@@ -25,5 +25,9 @@ allowBuilds:
 
 # Security patches for versions the engine's Cloudflare tooling pins; drop once the engine ships them.
 overrides:
-  'undici@>=7.0.0 <7.29.1': 7.29.1
+  'undici@>=7.0.0 <7.30.2': 7.30.2
   'sharp@>=0.35.0 <0.35.5': 0.35.5
+
+  # Scoped migration: Sentry 10 still requests vulnerable glob 13. Its glob/globSync
+  # consumer is covered by an API regression and the production build.
+  '@sentry/bundler-plugins@10.78.0>glob': 14.0.7

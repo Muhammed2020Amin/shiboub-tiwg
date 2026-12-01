@@ -40,7 +40,8 @@ function readBody(req, signal) {
 
 export async function handleRecommendations(req, res, url, {
   fetchImpl = globalThis.fetch,
-  config = loadStudioConfig(),
+  config: fixedConfig,
+  getConfig = loadStudioConfig,
   timeoutMs = 8000,
 } = {}) {
   if (req.method === 'OPTIONS') {
@@ -48,9 +49,25 @@ export async function handleRecommendations(req, res, url, {
     return res.end();
   }
   if (!METHODS.has(req.method)) return json(res, 405, { error: 'Method not allowed' }, { allow: 'GET, HEAD, POST, OPTIONS' });
+  const currentConfig = () => fixedConfig ?? getConfig();
+  const config = { ...currentConfig() }, storeId = config.storeId == null ? null : String(config.storeId);
+  const rejectContext = () => {
+    const current = currentConfig();
+    if (!storeId) {
+      json(res, 428, { success: false, error: { code: 'STUDIO_SETUP_REQUIRED', message: 'اختر متجرًا أولًا من /editor' } });
+      return true;
+    }
+    if ((req.headers['x-studio-store'] && String(req.headers['x-studio-store']) !== storeId)
+      || String(current.storeId) !== storeId || current.mode !== config.mode) {
+      json(res, 409, { success: false, error: { code: 'STUDIO_STORE_CHANGED', message: 'Store context changed; reload the editor' } });
+      return true;
+    }
+    return false;
+  };
+  if (rejectContext()) { req.resume(); return; }
   if (config.mode === 'mock') {
     req.resume();
-    return json(res, 200, { status: 200, success: true, data: [] }, { 'x-studio-source': 'mock' });
+    return json(res, 200, { status: 200, success: true, data: [] }, { 'x-studio-source': 'mock', 'x-studio-store': storeId });
   }
 
   const controller = new AbortController();
@@ -61,7 +78,8 @@ export async function handleRecommendations(req, res, url, {
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
   try {
     const body = await readBody(req, signal);
-    const headers = { ...transparentHeaders(req.headers), 'store-identifier': config.storeId };
+    if (rejectContext()) return; // Never forward a body accepted under a superseded selection/mode.
+    const headers = { ...transparentHeaders(req.headers), 'store-identifier': storeId };
     // URL normalization must not turn /recommendations/v1/../.. into another service.
     const upstream = new URL(`${url.pathname}${url.search}`, 'https://api.salla.dev');
     if (upstream.origin !== 'https://api.salla.dev' || !isRecommendationsRequest(upstream.pathname)) {
@@ -71,10 +89,12 @@ export async function handleRecommendations(req, res, url, {
       method: req.method, headers, signal, redirect: 'manual',
       ...(req.method === 'POST' && body.length ? { body } : {}),
     });
+    if (rejectContext()) { await response.body?.cancel().catch(() => {}); return; }
     res.writeHead(response.status, {
       'content-type': response.headers.get('content-type') || 'application/json',
       'cache-control': 'no-store',
       'x-studio-source': config.mode,
+      'x-studio-store': storeId,
       ...(response.headers.has('retry-after') ? { 'retry-after': response.headers.get('retry-after') } : {}),
       // Expose redirects rather than following them server-side to arbitrary hosts.
       ...(response.headers.has('location') ? { location: response.headers.get('location') } : {}),

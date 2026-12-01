@@ -1,3 +1,4 @@
+import { localAssetReferences } from './local-assets.mjs';
 // نقاط المحرر الإضافية — نظير ما يقدمه dev/server/server.mjs في shiboub-twig لمحرره:
 //   GET  /api-editor/pages         قائمة الصفحات المجمّعة (+ hooks الأقسام ونطاقها لكل نوع صفحة)
 //   GET  /api-editor/store-menus   القوائم الأصلية للمتجر (قبل طبقة المحرر) — نقطة بداية «تخصيص القائمة»
@@ -342,12 +343,11 @@ export async function compat() {
   add('تخطيطات المحرر المحفوظة تشير إلى مكوّنات موجودة فقط', stateIssues, 'docs/03-playground/04-reference/03-commerce/12-page-blocks.md');
 
   // 7) لا أصول محلية في القيم المحفوظة
-  const json = JSON.stringify(saved);
-  const local = [...new Set(json.match(/\/__studio\/uploads\/[a-z0-9]+\.[a-z]+|https?:\/\/(?:localhost|127\.0\.0\.1)[^"]*/gi) || [])];
+  const local = localAssetReferences(saved);
   add(
     'لا روابط أصول محلية في الإعدادات المحفوظة',
     local.map((u) => `${u} — صورة رُفعت محليًا؛ ارفعها لمعرض سلة واستبدل الرابط قبل نقل الإعدادات`),
-    'المرفوعات تُخدم من dev/data/uploads فقط',
+    'موارد Studio والروابط المحلية لا تُنقل إلى استضافة سلة؛ استبدلها بروابط معرض المتجر',
     { warnOnly: true },
   );
 

@@ -130,7 +130,7 @@ test('recommendations: upstream status/body are preserved; cookies and internal 
   assert.equal(captured.init.redirect, 'manual');
 });
 test('recommendations: mock is explicitly marked and never calls upstream', async (t) => {
-  const base = await proxy(t, { config: { mode: 'mock' }, fetchImpl: () => { throw new Error('must not run'); } });
+  const base = await proxy(t, { config: { mode: 'mock', storeId: '1510890315' }, fetchImpl: () => { throw new Error('must not run'); } });
   const r = await fetch(base + '/recommendations/v1/items');
   assert.equal(r.headers.get('x-studio-source'), 'mock'); assert.deepEqual((await r.json()).data, []);
 });

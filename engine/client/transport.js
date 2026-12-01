@@ -50,6 +50,9 @@ export function installStudioTransport({ target = window, origin, getMode, getDr
       return Promise.reject(error);
     }
     const url = new URL(request.url);
+    // Capture identity before buffering an upload; a later selection must not retag it.
+    const storeContext = (url.origin === origin || url.origin === 'https://api.salla.dev')
+      && (within(url.pathname, '/store/v1') || within(url.pathname, '/recommendations/v1')) ? getStoreId() : null;
     if (isMockWrite(url, request.method)) {
       record(url, request.method);
       return Promise.resolve(Response.json({
@@ -80,7 +83,8 @@ export function installStudioTransport({ target = window, origin, getMode, getDr
     const destination = new URL(request.url);
     const draft = destination.origin === origin && within(destination.pathname, '/store/v1') ? getDraft() : null;
     if (draft) request.headers.set('x-studio-draft', draft);
-    const storeId = destination.origin === origin && within(destination.pathname, '/store/v1') ? getStoreId() : null;
+    const storeId = destination.origin === origin
+      && (within(destination.pathname, '/store/v1') || within(destination.pathname, '/recommendations/v1')) ? storeContext : null;
     if (storeId) request.headers.set('x-studio-store', String(storeId));
     return nativeFetch(request);
   };
