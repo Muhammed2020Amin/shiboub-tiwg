@@ -22,7 +22,10 @@
     "check:live": "python3 scripts/live-check.py",
     "check:editor": "python3 scripts/editor-check.py",
     "check:sim": "python3 scripts/sim-check.py",
-    "screenshots": "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright python3 scripts/screenshots.py && PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright python3 scripts/make-album.py",
+    "screenshots": "python3 scripts/screenshots.py",
+    "screenshots:album": "python3 scripts/make-album.py",
+    "check:screenshots": "python3 -m unittest discover -s tests -p screenshot_tools_test.py",
+    "check:screenshots:browser": "python3 scripts/screenshots-check.py",
     "check:pages": "python3 scripts/preview-pages-check.py",
     "check:store-state": "python3 scripts/store-state-check.py",
     "check:store-resources": "python3 scripts/store-resources-check.py"
