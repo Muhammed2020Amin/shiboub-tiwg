@@ -276,7 +276,7 @@ export async function handleEditorApi(req, res, url) {
       });
     }
 
-    const scopedRoutes = new Set(['/state', '/preview-state', '/discard', '/save', '/reset', '/export', '/import', '/upload', '/uploads', '/gallery']);
+    const scopedRoutes = new Set(['/state', '/preview-state', '/discard', '/save', '/reset', '/export', '/import', '/upload', '/uploads', '/gallery', '/store-blocks']);
     const storeId = String(loadStudioConfig().storeId);
     const assertStore = () => {
       const expected = req.headers[STORE_HEADER] || url.searchParams.get('store_id');
@@ -307,13 +307,15 @@ export async function handleEditorApi(req, res, url) {
     if (p === '/discard' && req.method === 'POST') {
       const body = await readJsonBody(req);
       assertStore();
-      return sendJson(res, 200, discardDraft(String(body.draftId || ''), storeId));
+      return sendJson(res, 200, { ...discardDraft(String(body.draftId || ''), storeId), saved: loadSaved(storeId), revision: savedMeta(storeId).revision });
     }
 
     if (p === '/save' && req.method === 'POST') {
       const body = await readJsonBody(req);
       assertStore();
-      return sendJson(res, 200, saveState(body.state || {}, { draftId: body.draftId, storeId }));
+      if (body.expectedRevision == null)
+        throw Object.assign(new Error('مراجعة أساس الحفظ مطلوبة؛ قارن النسخ أو أعد تحميل الحالة'), { statusCode: 428, code: 'STUDIO_SAVE_REVISION_REQUIRED' });
+      return sendJson(res, 200, saveState(body.state || {}, { draftId: body.draftId, storeId, expectedRevision: body.expectedRevision }));
     }
 
     if (p === '/reset' && req.method === 'POST') {
@@ -388,7 +390,8 @@ export async function handleEditorApi(req, res, url) {
         headers: { ...ENGINE_HEADERS, 'x-studio-store': storeId, 'x-studio-raw': '1', 'accept-language': lang, lang },
       });
       const json = await r.json().catch(() => ({}));
-      return sendJson(res, r.ok ? 200 : r.status, { blocks: Array.isArray(json.data) ? json.data : [] });
+      assertStore(); // Selection may have changed while the internal request was running.
+      return sendJson(res, r.ok ? 200 : r.status, { store_id: storeId, blocks: Array.isArray(json.data) ? json.data : [] });
     }
 
     if (p === '/pages' && req.method === 'GET') return sendJson(res, 200, await storePages(editorLang(url), { fresh: url.searchParams.get('fresh') === '1' }));
@@ -406,7 +409,7 @@ export async function handleEditorApi(req, res, url) {
   } catch (err) {
     const status = err.statusCode || 500;
     if (status >= 500) console.error('[api-editor]', err);
-    if (!res.headersSent) return sendJson(res, status, { error: String(err.message || err) });
+    if (!res.headersSent) return sendJson(res, status, { error: String(err.message || err), ...(err.code ? { code: err.code } : {}) });
     res.end();
   }
 }

@@ -27,6 +27,7 @@
     "check:screenshots": "python3 -m unittest discover -s tests -p screenshot_tools_test.py",
     "check:screenshots:browser": "python3 scripts/screenshots-check.py",
     "check:pages": "python3 scripts/preview-pages-check.py",
+    "check:editor-state-safety": "python3 scripts/editor-state-safety-check.py",
     "check:store-state": "python3 scripts/store-state-check.py",
     "check:store-resources": "python3 scripts/store-resources-check.py"
   },

@@ -2,7 +2,7 @@ import { localeInPath, withLocale, routeLocale, pickStoreLocale } from '/__studi
 // إطار المحرر: الشريط العلوي (الصفحات/الأجهزة/المصدر الحي/API/التوافق/السمات/التراجع/الحفظ)، تبويبات الشريط
 // الجانبي، التخاطب مع الإطار، أحداث الخادم (SSE)، ونوافذ اتصال سلة وفحص التوافق — كما في محرر Twig،
 // مع تحويل أزرار Twig الخاصة (webpack build/live-config/التوكن) إلى ما يقابلها في استوديو React.
-import { $, $$, h, esc, ED, MSG, api, toast, frame, loadFrame, withDraft, postToFrame, flush, save, undo, redo, discard, isDirty, clone, rerender, updateStatus, commit, labelRow, rememberStoreSession, restoreStoreSession } from './core.js';
+import { $, $$, h, esc, ED, MSG, api, toast, frame, loadFrame, withDraft, postToFrame, flush, save, undo, redo, discard, isDirty, clone, rerender, updateStatus, commit, labelRow, rememberStoreSession, restoreStoreSession, adoptExternalSaved } from './core.js';
 import { confirmDialog } from './dialogs.js';
 import { sidebar, sidebarPage, setSidebarCollapsed } from './sidebar.js';
 import { detectPage, pageMeta, pageLabel, pageUrl, invalidateStoreBlocks } from './home.js';
@@ -461,8 +461,7 @@ async function resetDefaults() {
   if (!(await confirmDialog('تُمسح الإعدادات والألوان والخط والكود المخصص وتخطيطات الرئيسية والصفحات المحفوظة (تبقى القوائم والهوية).', { title: 'إعادة تعيين الافتراضيات؟', confirmLabel: 'إعادة التعيين', danger: true }))) return;
   try {
     await api('/api-editor/reset', { method: 'POST', body: { settings: true, layout: true } });
-    const r = await api(`/api-editor/state`);
-    ED.saved = r.saved; ED.savedJson = JSON.stringify(r.saved);
+    // discard() adopts the server's newest saved snapshot and revision only if no newer edit arrived.
     await discard();
     toast('تمت إعادة التعيين للافتراضيات', 'success');
   } catch (err) { toast('تعذرت إعادة التعيين: ' + err.message, 'error'); }
@@ -533,8 +532,7 @@ export function connectEvents({ reloadSchema }) {
       const r = await api('/api-editor/state').catch(() => null);
       if (!r || r.store_id !== ED.storeId) return;
       const wasDirty = isDirty();
-      ED.saved = r.saved; ED.savedJson = JSON.stringify(r.saved);
-      if (!wasDirty) { ED.state = clone(r.saved); ED.lastSentJson = ED.savedJson; rerender('all'); }
+      if (adoptExternalSaved(r)) rerender('all');
       toast(wasDirty ? 'حُفظت تعديلات من تبويب آخر (مسودتك باقية)' : 'حُدّثت من تبويب آخر');
       rememberStoreSession();
       updateStatus();

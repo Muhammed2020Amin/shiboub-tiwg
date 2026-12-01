@@ -283,11 +283,16 @@ function loadSnapshot(storeId) {
 }
 export function loadSaved(storeId) { return loadSnapshot(storeId).state; }
 
-export function saveState(partial, { draftId, storeId } = {}) {
+export function saveState(partial, { draftId, storeId, expectedRevision } = {}) {
   const id = stateStoreId(storeId);
   validateState(partial);
   initializeStoreState();
   const prev = loadSnapshot(id);
+  // Synchronous compare + atomic replacement: no await between check and commit.
+  if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0))
+    throw Object.assign(httpError(400, 'Invalid expectedRevision'), { code: 'STUDIO_SAVE_REVISION_REQUIRED' });
+  if (expectedRevision !== undefined && expectedRevision !== prev.revision)
+    throw Object.assign(httpError(409, 'تعارض حفظ: توجد نسخة محفوظة أحدث؛ قارن النسخ أو ألغ المسودة لتحميل الأحدث'), { code: 'STUDIO_SAVE_CONFLICT' });
   const next = normalizeState({ ...prev.state, ...partial, home: { ...prev.state.home, ...(partial.home || {}) } });
   const at = new Date().toISOString(), revision = prev.revision + 1;
   writeJson(stateFileForStore(id), { version: 2, store_id: id, revision, updated_at: at, state: next });
@@ -319,17 +324,19 @@ function pruneDrafts() {
 }
 setInterval(pruneDrafts, 5 * 60 * 1000).unref?.();
 
-export function updateDraft({ draftId, revision, state, storeId }) {
+export function updateDraft({ draftId, revision, baseRevision, state, storeId }) {
   const id = stateStoreId(storeId), key = draftKey(id, draftId);
   if (!DRAFT_ID_RE.test(draftId || '') || !Number.isSafeInteger(revision) || revision < 0)
     throw httpError(400, 'Invalid draft session/revision');
+  if (baseRevision !== undefined && baseRevision !== null && (!Number.isSafeInteger(baseRevision) || baseRevision < 0))
+    throw httpError(400, 'Invalid draft baseRevision');
   validateState(state); pruneDrafts();
   const existing = drafts.get(key);
   if (existing && revision <= existing.revision) return { ok: true, stale: true, store_id: id, revision: existing.revision };
   if (!existing && drafts.size >= MAX_DRAFTS) throw httpError(429, 'Too many preview sessions; retry later');
   const base = loadSaved(id);
   const next = normalizeState({ ...base, ...state, home: { ...base.home, ...(state.home || {}) } });
-  drafts.set(key, { state: next, revision, at: Date.now() });
+  drafts.set(key, { state: next, revision, baseRevision: baseRevision !== undefined ? baseRevision : existing?.baseRevision ?? savedMeta(id).revision, at: Date.now() });
   themeEvents.emit('change', { scope: 'draft', store_id: id, draftId, revision, at: new Date().toISOString() });
   return { ok: true, store_id: id, revision };
 }
@@ -340,7 +347,7 @@ export function discardDraft(draftId, storeId) {
 }
 export function draftInfo(draftId, storeId) {
   const id = stateStoreId(storeId), d = draftId && drafts.get(draftKey(id, draftId));
-  return d && Date.now() - d.at <= DRAFT_TTL_MS ? { revision: d.revision, at: d.at, store_id: id } : null;
+  return d && Date.now() - d.at <= DRAFT_TTL_MS ? { revision: d.revision, baseRevision: d.baseRevision, at: d.at, store_id: id } : null;
 }
 export function effectiveState(draftId, storeId) {
   const id = stateStoreId(storeId), d = draftId && drafts.get(draftKey(id, draftId));

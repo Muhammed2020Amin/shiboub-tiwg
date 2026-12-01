@@ -101,7 +101,8 @@ async def main():
                 if original is not None:
                     await editor.evaluate('''async(state)=>{
                         let m=await import('/editor/js/core.js');
-                        let r=await fetch('/api-editor/save',{method:'POST',headers:{'Content-Type':'application/json','x-studio-store':m.ED.storeId},body:JSON.stringify({state})});
+                        let current=await (await m.api('/api-editor/state'));
+                        let r=await fetch('/api-editor/save',{method:'POST',headers:{'Content-Type':'application/json','x-studio-store':m.ED.storeId},body:JSON.stringify({state,expectedRevision:current.revision})});
                         if(!r.ok) throw new Error('Could not restore original saved settings');
                         await fetch('/api-editor/discard',{method:'POST',headers:{'Content-Type':'application/json','x-studio-store':m.ED.storeId},body:JSON.stringify({draftId:m.ED.draftId})});
                     }''', original)

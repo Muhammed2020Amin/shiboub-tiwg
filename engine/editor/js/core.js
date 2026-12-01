@@ -96,7 +96,7 @@ export function h(tag, attrs = {}, ...children) {
 }
 
 export async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
-  if (ED.storeId && (/^\/api-editor\/(state|preview-state|discard|save|reset|export|import|upload|uploads|gallery)(?:[/?]|$)/.test(path) || /^\/api-studio\/sim(?:[/?]|$)/.test(path)))
+  if (ED.storeId && (/^\/api-editor\/(state|preview-state|discard|save|reset|export|import|upload|uploads|gallery|store-blocks)(?:[/?]|$)/.test(path) || /^\/api-studio\/sim(?:[/?]|$)/.test(path)))
     headers = { 'x-studio-store': ED.storeId, ...headers };
   const res = await fetch(path, {
     method,
@@ -104,7 +104,7 @@ export async function api(path, { method = 'GET', body, raw, headers = {} } = {}
     body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || json.message || `HTTP ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(json.error || json.message || `HTTP ${res.status}`), { status: res.status, code: json.code });
   return json;
 }
 
@@ -142,6 +142,8 @@ export const ED = {
   pages: [],           // /api-editor/pages → مجموعات الصفحات
   saved: null,
   savedJson: '',
+  savedRevision: null, // Revision on which this working copy is based; SSE never rebases dirty edits.
+  conflict: null,
   state: null,
   lastSentJson: '',
   draftId: null,
@@ -191,7 +193,7 @@ export function rememberStoreSession() {
   if (!ED.storeId || !ED.state || !ED.saved) return;
   try {
     const key = `studio:recovery:${ED.storeId}`;
-    if (isDirty() || JSON.stringify(ED.state) !== ED.lastSentJson) sessionStorage.setItem(key, JSON.stringify({ store_id: ED.storeId, draftId: ED.draftId, state: ED.state }));
+    if (isDirty() || JSON.stringify(ED.state) !== ED.lastSentJson) sessionStorage.setItem(key, JSON.stringify({ store_id: ED.storeId, draftId: ED.draftId, state: ED.state, savedRevision: ED.savedRevision }));
     else sessionStorage.removeItem(key);
   } catch { /* Server drafts remain available if browser storage quota/privacy policy forbids recovery. */ }
 }
@@ -201,9 +203,15 @@ function adoptStoreSession(storeId, draftId, response) {
   ED.saved = clone(response.saved); ED.savedJson = JSON.stringify(response.saved);
   ED.state = clone(response.effective); ED.lastSentJson = JSON.stringify(response.effective);
   ED.revision = response.draft?.revision || 0;
+  ED.savedRevision = response.draft ? (Number.isSafeInteger(response.draft.baseRevision) ? response.draft.baseRevision : null) : response.revision;
+  ED.conflict = null;
   try {
     const recovery = JSON.parse(sessionStorage.getItem(`studio:recovery:${storeId}`) || 'null');
-    if (recovery?.store_id === ED.storeId && recovery.draftId === draftId && isPlain(recovery.state)) ED.state = recovery.state;
+    if (recovery?.store_id === ED.storeId && recovery.draftId === draftId && isPlain(recovery.state)) {
+      ED.state = recovery.state;
+      // Legacy recovery has no provable base. Never silently overwrite newer saved data.
+      ED.savedRevision = Number.isSafeInteger(recovery.savedRevision) ? recovery.savedRevision : null;
+    }
   } catch {}
   ED.history = []; ED.future = []; lastSnap = { key: null, at: 0 }; paintUndo();
   ED.error = null; updateStatus(); rememberStoreSession();
@@ -216,6 +224,20 @@ export async function restoreStoreSession(storeId) {
   const response = await api(`/api-editor/state?draft=${encodeURIComponent(draftId)}`, { headers: { 'x-studio-store': String(storeId) } });
   adoptStoreSession(String(storeId), draftId, response);
   return response;
+}
+
+// Never let a delayed SSE read roll back a newer revision or rebase a dirty draft.
+export function adoptExternalSaved(response) {
+  if (response.store_id !== ED.storeId || !Number.isSafeInteger(response.revision)
+    || (ED.savedRevision !== null && response.revision <= ED.savedRevision)) return false;
+  if (isDirty() || saveTask) {
+    ED.conflict = { revision: response.revision, saved: response.saved };
+    return false;
+  }
+  ED.saved = clone(response.saved); ED.savedJson = JSON.stringify(response.saved);
+  ED.savedRevision = response.revision; ED.conflict = null;
+  ED.state = clone(response.saved); ED.lastSentJson = ED.savedJson;
+  return true;
 }
 
 // ───────────────────────── التراجع/الإعادة ─────────────────────────
@@ -262,7 +284,9 @@ export function commit(mutator, { render = [], key = null, history = true } = {}
   mutator(ED.state);
   afterChange(render);
 }
+let editGeneration = 0;
 function afterChange(render) {
+  editGeneration++;
   rememberStoreSession();
   ED.error = null;
   updateStatus();
@@ -300,17 +324,21 @@ function enqueueMutation(action) {
 export function push() {
   if (pushTask) return pushTask;
   pushTask = enqueueMutation(async () => {
-    const json = JSON.stringify(ED.state);
-    if (json === ED.lastSentJson) { ED.error = null; return; }
     ED.sending = true;
     updateStatus();
     try {
-      ED.revision += 1;
-      const r = await api('/api-editor/preview-state', { method: 'POST', body: { draftId: ED.draftId, revision: ED.revision, state: JSON.parse(json) } });
-      if (r.stale) ED.revision = r.revision;
-      ED.lastSentJson = json;
+      // Drain edits arriving while a request (or its debounce timer) is in flight.
+      // One serialized writer; stop on error instead of retrying indefinitely.
+      while (JSON.stringify(ED.state) !== ED.lastSentJson) {
+        const json = JSON.stringify(ED.state);
+        ED.revision += 1;
+        const r = await api('/api-editor/preview-state', { method: 'POST', body: { draftId: ED.draftId, revision: ED.revision, baseRevision: ED.savedRevision, state: JSON.parse(json) } });
+        if (r.stale) { ED.revision = r.revision; continue; }
+        ED.lastSentJson = json;
+        ED.error = null;
+        rememberStoreSession();
+      }
       ED.error = null;
-      rememberStoreSession();
     } catch (err) {
       ED.error = err.message;
       toast('تعذر تحديث المعاينة: ' + err.message, 'error');
@@ -341,11 +369,13 @@ export function save() {
     btn?.classList.add('is-busy');
     updateStatus('جارٍ الحفظ…');
     try {
-      const r = await api('/api-editor/save', { method: 'POST', body: { state: JSON.parse(sentJson), draftId: ED.draftId } });
+      const r = await api('/api-editor/save', { method: 'POST', body: { state: JSON.parse(sentJson), draftId: ED.draftId, expectedRevision: ED.savedRevision } });
       ED.saved = clone(r.saved ?? JSON.parse(sentJson));
       // Do not erase or mark as saved edits typed after the request started.
       if (JSON.stringify(ED.state) === sentJson) ED.state = clone(ED.saved);
       ED.savedJson = JSON.stringify(ED.saved);
+      ED.savedRevision = r.revision;
+      ED.conflict = null;
       ED.lastSentJson = ED.savedJson;
       ED.error = null;
       rememberStoreSession();
@@ -355,7 +385,9 @@ export function save() {
       rerender('stats');
     } catch (err) {
       ED.error = err.message;
-      toast('فشل الحفظ: ' + err.message, 'error');
+      rememberStoreSession();
+      toast('فشل الحفظ: ' + err.message, 'error', err.code === 'STUDIO_SAVE_CONFLICT' || err.code === 'STUDIO_SAVE_REVISION_REQUIRED'
+        ? { action: { label: 'مقارنة النسخ', run: () => void import('./save-conflict.js').then((m) => m.reviewSaveConflict()) } } : {});
       updateStatus();
     } finally {
       btn?.classList.remove('is-busy');
@@ -366,12 +398,21 @@ export function save() {
 
 export function discard() {
   clearTimeout(pushTimer);
+  const generation = editGeneration;
   return enqueueMutation(async () => {
     try {
-      await api('/api-editor/discard', { method: 'POST', body: { draftId: ED.draftId } });
-      ED.state = clone(ED.saved);
-      ED.lastSentJson = ED.savedJson;
-      ED.history = []; ED.future = []; paintUndo();
+      const r = await api('/api-editor/discard', { method: 'POST', body: { draftId: ED.draftId } });
+      const saved = r.saved ?? ED.saved;
+      ED.lastSentJson = JSON.stringify(saved); // The server draft was deleted.
+      if (generation === editGeneration) {
+        ED.saved = clone(saved); ED.savedJson = JSON.stringify(saved);
+        ED.savedRevision = r.revision ?? ED.savedRevision; ED.conflict = null;
+        ED.state = clone(saved);
+        ED.history = []; ED.future = []; paintUndo();
+      } else {
+        // Keep the entire working copy and its undo history: never guess a merge.
+        toast('وصلت تعديلات أحدث أثناء الإلغاء؛ بقيت نسخة العمل وسيُعاد تحديث المعاينة', 'warn');
+      }
       ED.error = null;
       afterChange(['all']);
     } catch (err) {

@@ -174,7 +174,8 @@ export function target() {
   const entityKey = ED.entityId && pm.scope ? `${pm.scope}:${ED.entityId}` : null;
   return { kind: 'hook', hook, scopeParam: pm.scope, entityId: ED.entityId, entityKey, scope: ED.layoutScope === 'entity' && entityKey ? 'entity' : 'type' };
 }
-const storeKey = (t) => (t.kind === 'home' ? `home#${ED.lang}` : `${t.hook}#${t.entityKey || '-'}#${ED.lang}`);
+let blocksGeneration = 0;
+const storeKey = (t) => `${blocksGeneration}#${ED.storeId}#${ED.lang}#${t.kind === 'home' ? 'home' : `${t.hook}#${t.entityKey || '-'}`}`;
 function getList(s, t) {
   if (t.kind === 'home') return Array.isArray(s.home?.layout) ? s.home.layout : null;
   const e = s.hooks?.[t.hook];
@@ -206,23 +207,26 @@ export function effective(t) {
 }
 const loading = new Set();
 async function loadStoreBlocks(t) {
-  const key = storeKey(t);
+  const key = storeKey(t), storeId = ED.storeId, lang = ED.lang, generation = blocksGeneration;
+  const current = () => ED.storeId === storeId && ED.lang === lang && blocksGeneration === generation;
   if (loading.has(key)) return;
   loading.add(key);
   try {
-    const q = new URLSearchParams({ lang: ED.lang });
+    const q = new URLSearchParams({ lang });
     if (t.kind === 'hook') { q.set('hooks', t.hook); if (t.entityId && t.scopeParam) q.set(t.scopeParam, t.entityId); }
     const r = await api(`/api-editor/store-blocks?${q}`);
+    if (!current() || r.store_id !== storeId) return;
     ED.storeBlocks[key] = fromStore(r.blocks);
   } catch (err) {
+    if (!current()) return;
     ED.storeBlocks[key] = [];
     toast('تعذر تحميل عناصر المتجر: ' + err.message, 'error');
   } finally {
     loading.delete(key);
-    rerender('home');
+    if (current()) rerender('home');
   }
 }
-export const invalidateStoreBlocks = () => { ED.storeBlocks = {}; entitySelectKey = ''; };
+export const invalidateStoreBlocks = () => { blocksGeneration++; loading.clear(); ED.storeBlocks = {}; entitySelectKey = ''; };
 
 /** تعديل قائمة الهدف — يحوّل كتل المتجر/الأساس إلى تخطيط محلي عند أول تعديل (بصمت). */
 function mutateList(t, fn, { key = null, render = ['home'] } = {}) {
