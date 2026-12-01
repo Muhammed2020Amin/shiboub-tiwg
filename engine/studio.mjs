@@ -6,6 +6,7 @@ import { ENGINE_LOCALES } from './client/locales.js';
 //   /api-studio/*    تشخيص وإدارة الاستوديو
 //   كل ما عدا ذلك   ← Vite (HMR + أصول) ← TanStack Start SSR للثيم دون تعديل
 import http from 'node:http';
+import { handleFirstRun } from './server/first-run.mjs';
 import { isPrivateStudioPath } from './server/file-access.mjs';
 import {
   PORT,
@@ -78,10 +79,24 @@ if (process.env.STUDIO_VERBOSE !== '1') {
 
 // يجب ضبطها قبل تحميل Vite: المحرك يقرأها عند تحميل وحداته (STORE_API_BASE يُحسب مرة واحدة).
 process.env.VITE_API_URL = INTERNAL_API_BASE;
-process.env.VITE_STORE_DOMAIN ||= studio.storeId;
+process.env.VITE_STORE_DOMAIN = studio.storeId || ''; // Never inherit an unrelated framework/demo .env value.
 
 let viteMiddlewares = null;
 let ssrHandler = null;
+let viteStarting;
+async function ensureVite() {
+  if (viteStarting) return viteStarting;
+  if (!loadStudioConfig().storeId) return;
+  process.env.VITE_STORE_DOMAIN = loadStudioConfig().storeId;
+  viteStarting = (async () => {
+    const { vite } = await createViteHost({ httpServer: server });
+    ssrHandler = createSsrHandler(vite);
+    await refreshSchema().catch((err) => console.warn('[studio] المخطط:', err?.message || err));
+    viteMiddlewares = vite.middlewares;
+    console.log('[studio] جاهز → /editor · /api-studio/status');
+  })();
+  return viteStarting;
+}
 /** كاش محتوى ملفات عميل الاستوديو — { file → { mtimeMs, body } } (يُطلب مع كل صفحة). */
 const clientFileCache = new Map();
 
@@ -115,9 +130,11 @@ const server = http.createServer(async (req, res) => {
     // ضغط كل المسارات النصية (HTML/JSON/JS) حسب Accept-Encoding — يُثبَّت قبل
     // installHtmlRewrite (الذي يأتي لاحقًا لمسار الصفحة) فيكون الضغط طبقة داخلية.
     installCompression(res);
+    if (handleFirstRun(req, res, url)) return;
     if (isStoreApiRequest(url.pathname)) return await handleStoreApi(req, res, url);
     if (isStudioApiRequest(url.pathname)) return await handleStudioApi(req, res, url);
     if (isEditorApiRequest(url.pathname)) return await handleEditorApi(req, res, url);
+    if (['/editor', '/editor/'].includes(url.pathname)) await ensureVite();
     if (await serveEditorStatic(req, res, url)) return;
     // صفحات المحاكاة: الدخول (iframe) والدفع
     if (url.pathname.startsWith('/__studio/') && (await handleSimPages(req, res, url))) return;
@@ -125,6 +142,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/__studio/')) {
       const clientFiles = new Map([
         ['/__studio/client.js', 'studio-client.js'],
+        ['/__studio/setup.js', 'setup.js'],
         ['/__studio/client/transport.js', 'transport.js'],
         ['/__studio/client/navigation.js', 'navigation.js'],
         ['/__studio/client/storefront-url.js', 'storefront-url.js'],
@@ -167,6 +185,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(302, { location: `/editor${url.search}` });
       return res.end();
     }
+    if (!viteMiddlewares && loadStudioConfig().storeId) await ensureVite();
     if (!viteMiddlewares) {
       res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '2' });
       return res.end('الاستوديو يبدأ… أعد التحميل بعد ثوانٍ');
@@ -241,11 +260,11 @@ server.listen(PORT, HOST, async () => {
   console.log(`[studio] يستمع على http://${HOST}:${PORT}  (الثيم: ${THEME_ROOT})`);
   console.log(`[studio] وضع البيانات: ${studio.mode} · المتجر: ${studio.storeId}`);
   try {
-    const { vite } = await createViteHost({ httpServer: server });
-    ssrHandler = createSsrHandler(vite);
-    await refreshSchema().catch((err) => console.warn('[studio] المخطط:', err?.message || err));
-    viteMiddlewares = vite.middlewares;
-    console.log(`[studio] جاهز → /ar  ·  /en  ·  /api-studio/status`);
+    if (!studio.storeId) {
+      console.log(`[studio] يلزم اختيار متجر → http://localhost:${PORT}/editor (لن يُختَر متجر عرض تلقائيًا)`);
+      return;
+    }
+    await ensureVite();
     if (studio.mode !== 'mock') {
       // نافذة الدخول الرسمية (accounts.salla.com) لا تثق إلا بصفحات localhost ونطاقات سلة — كـ salla theme dev
       console.log(`[studio] الوضع الحي حقيقي بالكامل (لا محاكاة). للدخول الحقيقي افتح: http://localhost:${PORT}/editor`);

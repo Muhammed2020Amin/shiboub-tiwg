@@ -201,7 +201,7 @@ const EMPTY_STATE = Object.freeze({
 // Each project already has its own DATA_DIR; all user overrides are store-specific.
 // Schema/source defaults remain shared project code, never copied between stores implicitly.
 export const MIGRATION_FILE = path.join(DATA_DIR, 'state-migration.json');
-const BOOT_STORE_ID = String(loadStudioConfig().storeId);
+const BOOT_STORE_ID = loadStudioConfig().storeId;
 const snapshots = new Map();
 const MAX_SAVED_STORES = 32;
 let migration = null;
@@ -243,7 +243,7 @@ function migrationPlan() {
       throw new Error('Invalid state migration record; refusing legacy fallback');
     return (migration = plan);
   }
-  const snapshot = legacySnapshot();
+  const snapshot = BOOT_STORE_ID ? legacySnapshot() : null;
   return (migration = { version: 1, owner_store_id: snapshot ? BOOT_STORE_ID : null,
     created_at: new Date().toISOString(), snapshot });
 }
@@ -252,6 +252,7 @@ function migrationPlan() {
  * cause the legacy data to be assigned to another store on the next boot. Originals stay untouched.
  */
 export function initializeStoreState() {
+  if (!loadStudioConfig().storeId) return { owner_store_id: null };
   const plan = migrationPlan();
   if (!fs.existsSync(MIGRATION_FILE)) writeJson(MIGRATION_FILE, plan);
   if (plan.snapshot && !fs.existsSync(stateFileForStore(plan.owner_store_id))) {

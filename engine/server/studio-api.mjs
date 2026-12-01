@@ -1,11 +1,13 @@
+import { initializeStoreState } from './theme-state.mjs';
+import { initializeStoreResources } from './store-resources.mjs';
 // /api-studio/* — حالة الاستوديو، سجل طلبات الـ Store API، تبديل وضع البيانات.
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadStudioConfig, saveStudioConfig, DATA_MODES, THEME_ROOT } from './config.mjs';
+import { loadStudioConfig, saveStudioConfig, requireStoreConfig, THEME_ROOT } from './config.mjs';
 import { requestLog, clearLiveCache, liveCacheStats } from './store-api/index.mjs';
 import { allFixtures, reloadFixtures } from './store-api/fixtures.mjs';
 import { upstreamHealth } from './store-api/upstream.mjs';
-import { simSummary, resetSimulation, configureCommerce } from './store-api/simulation.mjs';
+import { initializeSimulation, simSummary, resetSimulation, configureCommerce } from './store-api/simulation.mjs';
 import { assertSyncIdle, diagnose, startSync, syncStatus, restore, listBackups } from './live-sync.mjs';
 import { assertMutationAllowed, hostAllowed, readJsonBody, broadcast } from './editor-api.mjs';
 
@@ -93,6 +95,7 @@ export async function handleStudioApi(req, res, url) {
     return json(res, 403, { error: 'Host not allowed' });
   }
   try {
+    if (!['/api-studio/status', '/api-studio/mode'].includes(url.pathname)) requireStoreConfig();
     return await route(req, res, url);
   } catch (err) {
     const status = err.statusCode || (err instanceof SyntaxError ? 400 : 500);
@@ -107,11 +110,12 @@ async function route(req, res, url) {
   const p = url.pathname;
   if (p === '/api-studio/status') {
     const cfg = loadStudioConfig();
-    const sim = simSummary(cfg.storeId); // نداء واحد للحالة (كان يُستدعى مرتين في نفس الرد)
+    const sim = cfg.storeId ? simSummary(cfg.storeId) : null; // نداء واحد للحالة (كان يُستدعى مرتين في نفس الرد)
     return json(res, 200, {
       ok: true,
       mode: cfg.mode,
       store_id: cfg.storeId,
+      configuration_required: !cfg.storeId,
       fixtures: allFixtures().length,
       node: process.versions.node,
       engine: engineVersion(),
@@ -120,7 +124,7 @@ async function route(req, res, url) {
       event_loop: eventLoopStats(),
       memory: (({ rss, heapUsed, heapTotal, external, arrayBuffers }) => ({ rss_mb: rss >> 20, heap_used_mb: heapUsed >> 20, heap_total_mb: heapTotal >> 20, external_mb: external >> 20, buffers_mb: arrayBuffers >> 20 }))(process.memoryUsage()),
       live_cache: liveCacheStats(),
-      simulation: { otp_code: sim.otp_code, accounts: sim.accounts.length },
+      simulation: sim ? { otp_code: sim.otp_code, accounts: sim.accounts.length } : null,
     });
   }
   // ── المزامنة الحية (قراءة فقط من سلة) ──
@@ -185,10 +189,12 @@ async function route(req, res, url) {
   if (p === '/api-studio/mode' && req.method === 'POST') {
     if (!sameOrigin(req)) return json(res, 403, { error: 'cross-origin' });
     const body = await readStudioBody(req);
-    if (body.mode && !DATA_MODES.includes(body.mode)) return json(res, 400, { error: `mode ∈ ${DATA_MODES}` });
-    if (body.store_id != null && !/^\d+$/.test(String(body.store_id))) return json(res, 400, { error: 'store_id رقمي' });
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { error: 'Invalid studio configuration body' });
+    if (body.initial_setup === true && loadStudioConfig().storeId) return json(res, 409, { error: 'تم إعداد المتجر من جلسة أخرى؛ أعد تحميل المحرر' });
     assertSyncIdle();
-    saveStudioConfig({ ...(body.mode && { mode: body.mode }), ...(body.store_id && { store_id: String(body.store_id) }) });
+    saveStudioConfig({ ...(Object.hasOwn(body, 'mode') ? { mode: body.mode } : {}),
+      ...(Object.hasOwn(body, 'store_id') ? { store_id: body.store_id } : {}) });
+    initializeStoreResources(); initializeSimulation(); initializeStoreState();
     reloadFixtures();
     clearLiveCache();
     const config = loadStudioConfig();

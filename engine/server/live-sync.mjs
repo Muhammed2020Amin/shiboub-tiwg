@@ -14,7 +14,7 @@ import { storeLanguages, routeLocale, FALLBACK_LOCALE } from '../client/locales.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { DATA_DIR, FIXTURES_DIR, INTERNAL_ORIGIN, loadStudioConfig, readJson, writeJson } from './config.mjs';
+import { DATA_DIR, FIXTURES_DIR, INTERNAL_ORIGIN, loadStudioConfig, requireStoreConfig, readJson, writeJson } from './config.mjs';
 import { allFixtures, reloadFixtures } from './store-api/fixtures.mjs';
 import { probeUpstream, upstreamHealth } from './store-api/upstream.mjs';
 import { previewRoutePlan } from './routes-list.mjs';
@@ -90,6 +90,7 @@ function backupFixtures({ prune = true } = {}) {
 }
 
 export async function diagnose() {
+  requireStoreConfig();
   const cfg = loadStudioConfig();
   const probe = await probeUpstream({ storeId: cfg.storeId });
   return {
@@ -115,7 +116,7 @@ export async function diagnose() {
 /** يبدأ المزامنة في الخلفية. يرمي { statusCode } إن كانت جارية أو الاتصال غير متاح. */
 export async function startSync({ lang, extraLangs = [] } = {}) {
   if (active || starting) throw Object.assign(new Error('مزامنة جارية بالفعل'), { statusCode: 409 });
-  const cfg = { ...loadStudioConfig() };
+  const cfg = { ...requireStoreConfig() };
   starting = true;
   try {
     update({ state: 'running', phase: 'preparing', store_id: cfg.storeId, store_name: null,

@@ -37,9 +37,10 @@ export const fetchUpstream=(input)=>globalThis.__studioRegressionUpstream(input)
   const load = (p) => import(pathToFileURL(path.join(tmp, p)).href);
   fs.mkdirSync(path.join(tmp, 'data'));
   fs.writeFileSync(path.join(tmp, 'data/theme-settings.json'), JSON.stringify({ settings: { initial: true }, revision: 4 }));
+  const config = await load('server/config.mjs');
+  config.saveStudioConfig({ store_id: '111', mode: 'mock' });
   const theme = await load('server/theme-state.mjs');
   const ssr = await load('server/ssr-runtime.mjs');
-  const config = await load('server/config.mjs');
   const { assertMutationAllowed } = await load('server/editor-api.mjs');
   const fx = await load('server/store-api/fixtures.mjs');
   const store = await load('server/store-api/index.mjs');

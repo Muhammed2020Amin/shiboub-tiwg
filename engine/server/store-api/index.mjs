@@ -144,6 +144,7 @@ export async function handleStoreApi(req, res, url) {
   }
   const started = Date.now();
   const { mode, storeId } = loadStudioConfig();
+  if (!storeId) { req.resume?.(); return send(res, 428, { success: false, error: { code: 'STUDIO_SETUP_REQUIRED', message: 'اختر متجرًا أولًا من /editor' } }); }
   if (req.headers['x-studio-store'] && String(req.headers['x-studio-store']) !== storeId) {
     req.resume?.();
     return send(res, 409, { status: 409, success: false, error: { code: 'STUDIO_STORE_CHANGED', message: 'Store context changed; reload the editor' } });

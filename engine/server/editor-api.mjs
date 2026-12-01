@@ -19,7 +19,7 @@ import { localeCode, FALLBACK_LOCALE } from '../client/locales.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { DATA_DIR, DEV_ROOT, INTERNAL_API_BASE, loadStudioConfig, EXTRA_HOSTS, abcPublicHost } from './config.mjs';
+import { DATA_DIR, DEV_ROOT, INTERNAL_API_BASE, loadStudioConfig, requireStoreConfig, EXTRA_HOSTS, abcPublicHost } from './config.mjs';
 import {
   DRAFT_HEADER,
   STORE_HEADER,
@@ -255,6 +255,7 @@ export async function handleEditorApi(req, res, url) {
       return sendJson(res, 403, { error: 'Host not allowed' });
     }
 
+    requireStoreConfig();
     if (p === '/events' && req.method === 'GET') return openEvents(req, res);
 
     if (p === '/schema' && req.method === 'GET') {

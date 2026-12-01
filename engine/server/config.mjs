@@ -18,14 +18,13 @@ export const API_PREFIX = '/store/v1';
 export const INTERNAL_API_BASE = `${INTERNAL_ORIGIN}${API_PREFIX}`;
 
 export const UPSTREAM_API_BASE = 'https://api.salla.dev/store/v1';
-/** متجر العرض الرسمي لثيم رائد React (مفاتيح component/list فيه تطابق twilight.json). */
-export const DEFAULT_STORE_ID = '1510890315';
 
 /**
  * أوضاع مصدر البيانات:
- *  - mock   : من data/fixtures فقط (بدون شبكة) — عند اختياره صراحةً.
+ *  - mock   : من data/fixtures فقط (بدون شبكة) — الافتراضي الآمن عند غياب اختيار.
  *  - record : تمرير إلى المتجر الحقيقي + حفظ كل رد كـ fixture.
- *  - live   : الافتراضي؛ تمرير إلى المتجر الحقيقي مع كاش، والرجوع إلى fixtures عند الفشل.
+ *  - live   : تمرير إلى المتجر الحقيقي مع كاش، والرجوع إلى fixtures عند الفشل.
+ * الإقلاع الجديد يبدأ بـ mock دون اختيار متجر تلقائيًا.
  */
 export const DATA_MODES = ['mock', 'record', 'live'];
 
@@ -56,7 +55,7 @@ export function writeJson(file, data) {
 
 const studioConfigFile = () => path.join(SECRETS_DIR, 'studio-config.json');
 
-// الأولوية: تبديل وقت التشغيل (من المحرر/الـ API) ← متغير البيئة عند الإقلاع ← الملف المحفوظ.
+// الأولوية: اختيار المحرر الجاري ← الاختيار المحفوظ ← متغيرات البيئة كتهيئة أولى فقط.
 let runtimeOverride = {};
 
 // كاش بختم mtime: loadStudioConfig يُستدعى مع كل طلب HTML/SSR وتقاطعات المحاكاة،
@@ -69,22 +68,44 @@ function readSavedConfig() {
   let stamp = null;
   try {
     stamp = fs.statSync(file).mtimeMs;
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     stamp = null; // الملف غائب
   }
   if (savedConfigCache && savedConfigCache.stamp === stamp) return savedConfigCache.data;
-  const data = stamp === null ? {} : readJson(file, {}) || {};
+  let data = {};
+  if (stamp !== null) {
+    try { data = JSON.parse(fs.readFileSync(file, 'utf8')); }
+    catch { throw new Error('Invalid studio-config.json; original retained. Repair or restore the local configuration file.'); }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid studio-config.json object; original retained');
+  }
   savedConfigCache = { stamp, data };
   return data;
 }
 
-export function loadStudioConfig() {
-  const saved = readSavedConfig();
-  const mode = runtimeOverride.mode || process.env.STUDIO_DATA_MODE || saved.mode || 'live';
-  return {
-    mode: DATA_MODES.includes(mode) ? mode : 'live',
-    storeId: String(runtimeOverride.store_id || process.env.SALLA_STORE_ID || saved.store_id || DEFAULT_STORE_ID),
-  };
+const configError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+export function normalizeStoreId(value) {
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isSafeInteger(value)))
+    throw configError('معرّف المتجر يجب أن يكون رقمًا صحيحًا من 1 إلى 20 خانة');
+  const id = String(value).trim();
+  if (!/^\d{1,20}$/.test(id) || !/[1-9]/.test(id)) throw configError('معرّف المتجر يجب أن يكون رقمًا موجبًا من 1 إلى 20 خانة');
+  return id;
+}
+function normalizeMode(value) {
+  if (typeof value !== 'string' || !DATA_MODES.includes(value.trim())) throw configError(`mode ∈ ${DATA_MODES}`);
+  return value.trim();
+}
+function effectiveConfig(saved) {
+  const envStore = process.env.SALLA_STORE_ID?.trim() || undefined;
+  const store = Object.hasOwn(runtimeOverride, 'store_id') ? runtimeOverride.store_id : Object.hasOwn(saved, 'store_id') ? saved.store_id : envStore;
+  const mode = Object.hasOwn(runtimeOverride, 'mode') ? runtimeOverride.mode : Object.hasOwn(saved, 'mode') ? saved.mode : process.env.STUDIO_DATA_MODE?.trim() || 'mock';
+  return { mode: normalizeMode(mode), storeId: store === undefined ? null : normalizeStoreId(store) };
+}
+export function loadStudioConfig() { return effectiveConfig(readSavedConfig()); }
+export function requireStoreConfig() {
+  const config = loadStudioConfig();
+  if (!config.storeId) throw configError('اختر متجرًا أولًا من /editor لبدء المعاينة', 428);
+  return config;
 }
 
 // ── مضيفون إضافيون للنشر خلف وكلاء (STUDIO_ALLOWED_HOSTS) ──
@@ -119,9 +140,15 @@ export function abcPublicHost(req) {
 }
 
 export function saveStudioConfig(patch) {
-  runtimeOverride = { ...runtimeOverride, ...patch };
-  const current = readSavedConfig();
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw configError('Invalid studio configuration patch');
+  const current = readSavedConfig(), effective = effectiveConfig(current);
+  const storeId = Object.hasOwn(patch, 'store_id') ? normalizeStoreId(patch.store_id) : effective.storeId;
+  const mode = Object.hasOwn(patch, 'mode') ? normalizeMode(patch.mode) : effective.mode;
+  if (!storeId) throw configError('معرّف المتجر مطلوب للإعداد الأول', 428);
+  const selected = { mode, store_id: storeId };
   fs.mkdirSync(SECRETS_DIR, { recursive: true, mode: 0o700 });
-  writeJson(studioConfigFile(), { ...current, ...patch });
-  savedConfigCache = null; // إبطال مباشر — الكتابة تغيّر الملف فعلًا
+  // Publish runtime changes only AFTER durable persistence; failure keeps the previous selection.
+  writeJson(studioConfigFile(), { ...current, ...selected });
+  runtimeOverride = selected;
+  savedConfigCache = null;
 }

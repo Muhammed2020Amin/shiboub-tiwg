@@ -10,7 +10,7 @@
 // حالة واحدة بأسماء ثابتة (إصلاح B4: Twig خلط live_unavailable وlive_unavailable_reason):
 //   { state: 'unknown'|'up'|'down', reason, since, checked_at, latency_ms, failures, store_id }
 import http2 from 'node:http2';
-import { UPSTREAM_API_BASE, loadStudioConfig } from '../config.mjs';
+import { UPSTREAM_API_BASE, loadStudioConfig, normalizeStoreId } from '../config.mjs';
 
 /**
  * ترويسات SDK المحرك الرسمي (sharedHeaders في twilight-theme-engine/src/api/client.ts) عدا اللغة.
@@ -149,6 +149,7 @@ function scheduleProbe() {
 
 /** فحص خفيف (store/settings بلا include) — يحدّث الحالة ويعيد ملخصًا. */
 export async function probeUpstream({ storeId = loadStudioConfig().storeId } = {}) {
+  storeId = normalizeStoreId(storeId);
   const started = Date.now();
   try {
     const r = await rawFetch('GET', '/store/settings', '', { 'store-identifier': storeId, 'accept-language': 'ar' });
@@ -294,6 +295,7 @@ export function transparentHeaders(reqHeaders = {}) {
  * (المستدعي يرجع للبيانات المحلية). ردود HTTP تعود كما هي.
  */
 export async function fetchUpstream({ method = 'GET', apiPath, search = '', reqHeaders = {}, storeId, body, transparent = false }) {
+  storeId = normalizeStoreId(storeId);
   // حجز ذري للتجربة (راجع upstreamGate): يُحرر في finally مهما فشل بناء الترويسات أو الشبكة.
   if (upstreamGate(true)) throw new UpstreamUnavailable(health.reason || 'down');
   const trial = health.state === 'down';

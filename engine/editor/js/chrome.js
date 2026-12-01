@@ -333,7 +333,7 @@ function wireApi() {
     if (applyingApiConfig) return;
     const mode = $('input[name="api-mode"]:checked')?.value || 'mock';
     const storeId = $('#api-store-id').value.trim();
-    if (storeId && !/^\d{3,20}$/.test(storeId)) { setApiStatus('معرّف المتجر أرقام فقط', 'err'); return; }
+    if (!/^\d{1,20}$/.test(storeId) || !/[1-9]/.test(storeId)) { setApiStatus('معرّف المتجر أرقام فقط', 'err'); return; }
     const previousKey = ED.page;
     applyingApiConfig = true;
     $('#btn-api-save').disabled = true;

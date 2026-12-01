@@ -9,7 +9,7 @@ import { stateStoreId } from '../theme-state.mjs';
 export const LEGACY_SIM_FILE = process.env.STUDIO_SIM_FILE || path.join(SECRETS_DIR, 'simulation.json');
 const ROOT = path.join(path.dirname(LEGACY_SIM_FILE), path.basename(LEGACY_SIM_FILE, '.json') + '.stores');
 export const SIM_MIGRATION_FILE = path.join(ROOT, 'migration.json');
-const BOOT_STORE_ID = stateStoreId(loadStudioConfig().storeId);
+const BOOT_STORE_ID = loadStudioConfig().storeId;
 const context = new AsyncLocalStorage(), entries = new Map();
 let migration;
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -29,13 +29,14 @@ function migrationPlan() {
     if (plan.snapshot) validate(plan.snapshot);
     return (migration = plan);
   }
-  const snapshot = fs.existsSync(LEGACY_SIM_FILE) ? validate(JSON.parse(fs.readFileSync(LEGACY_SIM_FILE, 'utf8'))) : null;
+  const snapshot = BOOT_STORE_ID && fs.existsSync(LEGACY_SIM_FILE) ? validate(JSON.parse(fs.readFileSync(LEGACY_SIM_FILE, 'utf8'))) : null;
   return (migration = { version: 1, owner_store_id: snapshot ? BOOT_STORE_ID : null, snapshot, created_at: new Date().toISOString() });
 }
 export const legacySimulationOwner = () => migrationPlan().owner_store_id;
 export const simulationFileForStore = (storeId) => path.join(ROOT, stateStoreId(storeId) + '.json');
 function secureRoot() { fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 }); fs.chmodSync(ROOT, 0o700); }
 export function initializeSimulation() {
+  if (!loadStudioConfig().storeId) return { owner_store_id: null };
   const plan = migrationPlan();
   secureRoot();
   if (!fs.existsSync(SIM_MIGRATION_FILE)) writeJson(SIM_MIGRATION_FILE, plan);

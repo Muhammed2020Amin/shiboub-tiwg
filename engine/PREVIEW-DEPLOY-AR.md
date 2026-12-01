@@ -31,6 +31,8 @@ Caddy (:81) — يحافظ على Host كما وصل
 
 **طُبّح وذُكر**: تجميع عائلة `@tanstack` عبر `optimizeDeps.include` لتجاوز قاعدة WAF **لا يصلح** — esbuild يتبع تصدير البرميل الكامل فيسحب `start-storage-context` (ينفّذ `new AsyncLocalStorage()` على مستوى الوحدة) ويفسد الترطيب حتى محليًا. الوضع الخام يتجنب هذه الوحدات أصلًا (رُصد: صفر وحدات ALS في الرسم الخام مقابل انكسار الترطيب مع التجميع).
 
+> تحديث سياسة الإقلاع: الأمثلة أدناه لا تختار متجر العرض. اختيار المحرر المحفوظ يتقدم على تهيئة البيئة، والتشغيل الأول دون معرّف يفتح شاشة الإعداد. نتائج النشر التاريخية أدناه تخص البيئة التي اختُبرت وليست متجرًا افتراضيًا.
+
 ## 3) إعدادات النشر (`.env` في جذر الثيم)
 
 ```ini
@@ -39,8 +41,8 @@ PORT=3000
 STUDIO_ALLOWED_HOSTS=localhost,.space-z.ai,.fcapp.run
 STUDIO_ABC_ORIGIN=.space-z.ai
 STUDIO_COOKIE_CROSS_SITE=1
-STUDIO_DATA_MODE=live
-SALLA_STORE_ID=1510890315
+STUDIO_DATA_MODE=mock
+# اختر متجرك ووضع الاتصال من /editor؛ أو اضبط SALLA_STORE_ID للتهيئة الأولى فقط.
 ```
 
 وخطّاف الإقلاع `/home/z/my-project/.zscripts/dev.sh` (تنفّذه البيئة عند كل إقلاع):
