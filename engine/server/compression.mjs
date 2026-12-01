@@ -1,4 +1,4 @@
-// ضغط HTTP للردود النصية حسب Accept-Encoding (brotli ثم gzip).
+// ضغط HTTP للردود النصية حسب أوزان Accept-Encoding (brotli ثم gzip عند التعادل).
 //
 // يُثبَّت قبل installHtmlRewrite: الضغط طبقة داخلية وإعادة كتابة HTML طبقة خارجية،
 // فترى إعادة الكتابة النص النهائي أولًا ثم يُضغط (وإلا كُتب ضغط ثم حُوِّل نص بعده).
@@ -9,6 +9,7 @@
 //   · بلا Accept-Encoding (أمثلة QA) ← بلا ضغط: الرد يبقى نصًا خامًا كما هو.
 
 import zlib from 'node:zlib';
+import { negotiateEncoding } from './accept-encoding.mjs';
 
 const COMPRESSIBLE = /^(text\/|application\/(javascript|json|xml|svg|xhtml|rss|atom|ld\+json|manifest\+json)|image\/svg)/i;
 const EVENT_STREAM = /event-stream/i;
@@ -16,10 +17,6 @@ const EVENT_STREAM = /event-stream/i;
 /** يضيف Accept-Encoding إلى قيمة Vary قيّمة (في headers أو عبر setHeader). */
 function applyVary(res, headers) {
   const has = (obj, name) => obj && Object.keys(obj).some((k) => k.toLowerCase() === name);
-  const get = (obj, name) => {
-    const key = obj && Object.keys(obj).find((k) => k.toLowerCase() === name);
-    return key ? obj[key] : undefined;
-  };
   const contains = (value) => String(Array.isArray(value) ? value.join(',') : value || '')
     .split(',').map((s) => s.trim().toLowerCase()).includes('accept-encoding');
   if (headers && has(headers, 'vary')) {
@@ -46,22 +43,21 @@ export function installCompression(res) {
   const origEnd = res.end.bind(res);
   const origWriteHead = res.writeHead.bind(res);
 
-  const accept = String(res.req?.headers?.['accept-encoding'] || '');
-  // br عند توفره، وإلا gzip (يشمل `*`)؛ غياب الترويسة = عدم الضغط (وكلاء بلا ترميز).
-  const requested = /\bbr\b/.test(accept) ? 'br' : (/\bgzip\b/.test(accept) || accept.includes('*') ? 'gzip' : null);
+  const requested = negotiateEncoding(res.req?.headers?.['accept-encoding']);
 
   let enc = null; // 'br' | 'gzip' | null — قرار هذه الردّة
   let decided = false;
+  let unacceptable = false;
   let stream = null;
   let finished = false;
   let pendingEndCb = null;
 
   const pick = (status, ctype) => {
-    if (!requested) return null;
     if (status !== undefined && (status === 204 || status === 304 || status === 206 || status < 200 || status >= 300)) return null;
     if (res.getHeader('content-encoding')) return null;
     if (!ctype || !COMPRESSIBLE.test(ctype) || EVENT_STREAM.test(ctype)) return null;
-    return requested;
+    unacceptable = requested === null;
+    return requested === 'identity' ? null : requested;
   };
 
   // قرار مبكّر عند أول كتابة إن كان النوع معروفًا عبر setHeader؛ وإلا الحسم إلى
@@ -72,11 +68,18 @@ export function installCompression(res) {
     if (!ctype) return;
     decided = true;
     enc = pick(res.statusCode, ctype);
+    if (unacceptable) {
+      res.statusCode = 406;
+      res.statusMessage = 'Not Acceptable';
+      res.removeHeader('transfer-encoding');
+      res.removeHeader('trailer');
+      res.setHeader('content-length', '0');
+    }
     if (enc) {
       res.setHeader('content-encoding', enc);
       res.removeHeader('content-length');
       applyVary(res);
-    } else {
+    } else if (COMPRESSIBLE.test(ctype) && !EVENT_STREAM.test(ctype)) {
       applyVary(res);
     }
   };
@@ -93,13 +96,28 @@ export function installCompression(res) {
       // رد مُرمَّز مسبقًا (proxy يمرّر ترميز المُصدِّر) — لا نُرمِّزه مرة ثانية.
       const preEncoded = headerValue('content-encoding') || res.getHeader('content-encoding');
       enc = preEncoded ? null : pick(status, ctype);
+      if (unacceptable) {
+        status = 406;
+        // Avoid a caller-supplied success reason phrase on the rejection.
+        if (typeof rest[0] === 'string') rest[0] = 'Not Acceptable';
+        res.removeHeader('transfer-encoding');
+        res.removeHeader('trailer');
+        res.setHeader('content-length', '0');
+        if (headers) {
+          for (const key of Object.keys(headers)) {
+            if (['content-length', 'transfer-encoding', 'trailer'].includes(key.toLowerCase())) delete headers[key];
+          }
+          headers['content-length'] = '0';
+        }
+      }
       if (enc) {
         res.setHeader('content-encoding', enc);
         res.removeHeader('content-length');
         if (headers) {
           headers['content-encoding'] = enc;
-          delete headers['content-length'];
-          delete headers['Content-Length'];
+          for (const key of Object.keys(headers)) {
+            if (key.toLowerCase() === 'content-length') delete headers[key];
+          }
         }
       }
       if (ctype && COMPRESSIBLE.test(ctype) && !EVENT_STREAM.test(ctype)) applyVary(res, headers);
@@ -129,6 +147,8 @@ export function installCompression(res) {
   res.write = (chunk, encoding, cb) => {
     if (typeof encoding === 'function') { cb = encoding; encoding = undefined; }
     decideNow();
+    // Keep write callbacks/drain semantics but never leak a rejected body's bytes.
+    if (unacceptable) return origWrite('', encoding, cb);
     if (!enc) return origWrite(chunk, encoding, cb);
     if (typeof chunk === 'string') chunk = Buffer.from(chunk, typeof encoding === 'string' ? encoding : 'utf8');
     const s = ensureStream();
@@ -147,6 +167,7 @@ export function installCompression(res) {
     if (typeof chunk === 'function') { cb = chunk; chunk = undefined; encoding = undefined; }
     else if (typeof encoding === 'function') { cb = encoding; encoding = undefined; }
     decideNow();
+    if (unacceptable) return origEnd(undefined, undefined, cb);
     if (!enc) return origEnd(chunk, encoding, cb);
     pendingEndCb = typeof cb === 'function' ? cb : null;
     if (chunk != null) {

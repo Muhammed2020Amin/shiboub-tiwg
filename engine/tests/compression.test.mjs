@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { installCompression } from '../server/compression.mjs';
+import { installHtmlRewrite } from '../server/html-rewrite.mjs';
 
 const PAYLOAD = 'قائمة المنتجات '.repeat(8000); // نص عربي كبير ~220KB
 
@@ -15,7 +16,45 @@ function startServer() {
     const server = http.createServer((req, res) => {
       installCompression(res);
       const url = new URL(req.url, 'http://x');
-      if (url.pathname === '/html') {
+      if (url.pathname === '/rewritten') {
+        installHtmlRewrite(res, [['http://internal.test', 'https://public.test'], ['</body>', '<script>/* studio */</script></body>']]);
+        res.writeHead(200, { 'content-type': 'text/html' });
+        res.write('<body>عربي http://inte');
+        res.end('rnal.test/image</body>');
+      } else if (url.pathname === '/no-content') {
+        res.writeHead(204, { 'content-type': 'text/plain' }); res.end();
+      } else if (url.pathname === '/not-modified') {
+        res.writeHead(304, { 'content-type': 'text/plain' }); res.end();
+      } else if (url.pathname === '/error') {
+        res.writeHead(404, { 'content-type': 'text/plain' }); res.end('not found');
+      } else if (url.pathname === '/chunked') {
+        res.setHeader('transfer-encoding', 'chunked');
+        res.setHeader('trailer', 'X-Checksum');
+        res.writeHead(200, { 'content-type': 'text/plain', 'Transfer-Encoding': 'chunked', Trailer: 'X-Checksum' });
+        res.write('first');
+        res.end('last');
+      } else if (url.pathname === '/implicit-chunked') {
+        res.setHeader('transfer-encoding', 'chunked');
+        res.setHeader('trailer', 'X-Checksum');
+        res.setHeader('content-type', 'text/plain');
+        res.write('first');
+        res.end('last');
+      } else if (url.pathname === '/implicit') {
+        res.setHeader('content-type', 'text/plain');
+        res.setHeader('content-length', Buffer.byteLength(PAYLOAD));
+        res.setHeader('vary', 'Origin');
+        res.end(PAYLOAD);
+      } else if (url.pathname === '/explicit-length') {
+        res.writeHead(200, 'OK', { 'content-type': 'text/plain', 'Content-Length': Buffer.byteLength(PAYLOAD), Vary: ['Origin'] });
+        res.write(PAYLOAD.slice(0, 50), () => res.end(PAYLOAD.slice(50)));
+      } else if (url.pathname === '/encoded') {
+        const body = zlib.gzipSync(PAYLOAD);
+        res.writeHead(200, { 'content-type': 'text/plain', 'content-encoding': 'gzip', 'content-length': body.length });
+        res.end(body);
+      } else if (url.pathname === '/partial') {
+        res.writeHead(206, { 'content-type': 'text/plain' });
+        res.end('partial');
+      } else if (url.pathname === '/html') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
         res.end(`<!doctype html><html><body>${PAYLOAD}</body></html>`);
       } else if (url.pathname === '/json') {
@@ -52,12 +91,12 @@ function startServer() {
 }
 
 /** طلب خام بلا فك ترميز — accept === undefined يعني غياب الترويسة تمامًا. */
-const get = (base, path, accept) =>
+const get = (base, path, accept, method = 'GET') =>
   new Promise((resolve, reject) => {
     const u = new URL(base + path);
     const headers = accept === undefined ? {} : { 'accept-encoding': accept };
     const req = http.request(
-      { hostname: u.hostname, port: u.port, path: u.pathname + u.search, headers },
+      { hostname: u.hostname, port: u.port, path: u.pathname + u.search, headers, method },
       (res) => {
         const chunks = [];
         res.on('data', (c) => chunks.push(c));
@@ -65,6 +104,7 @@ const get = (base, path, accept) =>
         res.on('error', reject);
       },
     );
+    req.setTimeout(10000, () => req.destroy(new Error('compression test timed out')));
     req.on('error', reject);
     req.end();
   });
@@ -145,5 +185,90 @@ test('compression negotiation, integrity, and exclusions', async (t) => {
     const red = await get(base, '/redirect', 'gzip');
     assert.equal(red.status, 302);
     assert.equal(red.headers['content-encoding'], undefined);
+  });
+});
+
+
+test('weighted compression negotiation over real HTTP', async (t) => {
+  const server = await startServer();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  t.after(() => server.close());
+  const cases = [
+    ['br;q=0, gzip;q=1', 'gzip'],
+    ['br;q=0.2, gzip;q=0.8', 'gzip'],
+    ['BR;Q=1, gzip;q=0.4', 'br'],
+    ['*;q=1, br;q=0', 'gzip'],
+    ['*;q=0, br;q=0.1', 'br'],
+    ['br;q=0, gzip;q=0', undefined],
+    ['identity;q=1, br;q=0.3', undefined],
+    ['x-br, x-gzip', undefined],
+    ['br;q=invalid, gzip', 'gzip'],
+  ];
+  for (const [header, encoding] of cases) {
+    await t.test(`${header} → ${encoding ?? 'identity'}`, async () => {
+      const plain = await get(base, '/html');
+      const response = await get(base, '/html', header);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers['content-encoding'], encoding);
+      assert.deepEqual(decode(response.headers, response.buf), plain.buf);
+      assert.match(response.headers.vary, /accept-encoding/i);
+    });
+  }
+  for (const route of ['/html', '/json', '/stream', '/implicit', '/explicit-length', '/chunked', '/implicit-chunked']) {
+    await t.test(`${route}: all supported representations forbidden → empty 406`, async () => {
+      const response = await get(base, route, 'br;q=0, gzip;q=0, identity;q=0');
+      assert.equal(response.status, 406);
+      assert.equal(response.headers['content-encoding'], undefined);
+      assert.equal(response.headers['content-length'], '0');
+      assert.equal(response.headers['transfer-encoding'], undefined);
+      assert.equal(response.headers.trailer, undefined);
+      assert.equal(response.buf.length, 0);
+      assert.match(response.headers.vary, /accept-encoding/i);
+    });
+  }
+  for (const route of ['/implicit', '/explicit-length']) {
+    for (const encoding of ['gzip', 'br', 'identity']) {
+      await t.test(`${route}: ${encoding} preserves body/length and existing Vary`, async () => {
+        const response = await get(base, route, encoding);
+        assert.equal(response.status, 200);
+        assert.equal(decode(response.headers, response.buf).toString(), PAYLOAD);
+        assert.equal(response.headers['content-encoding'], encoding === 'identity' ? undefined : encoding);
+        assert.equal(response.headers['content-length'], encoding === 'identity' ? String(Buffer.byteLength(PAYLOAD)) : undefined);
+        assert.deepEqual(response.headers.vary.toLowerCase().split(',').map(s => s.trim()).sort(), ['accept-encoding', 'origin']);
+      });
+    }
+  }
+  for (const [route, status] of [['/sse', 200], ['/image', 200], ['/redirect', 302], ['/partial', 206], ['/no-content', 204], ['/not-modified', 304], ['/error', 404]]) {
+    await t.test(`${route}: existing exclusion unchanged even with *;q=0`, async () => {
+      const response = await get(base, route, '*;q=0');
+      assert.equal(response.status, status);
+      assert.equal(response.headers['content-encoding'], undefined);
+      assert.deepEqual(response.buf, (await get(base, route)).buf);
+    });
+  }
+  await t.test('upstream-encoded body is passed through without double compression/rejection', async () => {
+    const response = await get(base, '/encoded', '*;q=0');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers['content-encoding'], 'gzip');
+    assert.equal(zlib.gunzipSync(response.buf).toString(), PAYLOAD);
+  });
+  await t.test('HTML rewriting runs before weighted compression and does not leak a rejected body', async () => {
+    for (const [accept, encoding] of [['br;q=0, gzip;q=1', 'gzip'], ['br', 'br'], ['identity', undefined]]) {
+      const response = await get(base, '/rewritten', accept);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers['content-encoding'], encoding);
+      assert.equal(decode(response.headers, response.buf).toString(), '<body>عربي https://public.test/image<script>/* studio */</script></body>');
+    }
+    const rejected = await get(base, '/rewritten', '*;q=0');
+    assert.equal(rejected.status, 406);
+    assert.equal(rejected.buf.length, 0);
+  });
+  await t.test('HEAD finishes without body for compressed, identity and unacceptable requests', async () => {
+    for (const [header, status, encoding] of [['gzip', 200, 'gzip'], ['identity', 200, undefined], ['*;q=0', 406, undefined]]) {
+      const response = await get(base, '/html', header, 'HEAD');
+      assert.equal(response.status, status);
+      assert.equal(response.headers['content-encoding'], encoding);
+      assert.equal(response.buf.length, 0);
+    }
   });
 });
