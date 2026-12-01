@@ -64,7 +64,7 @@ The script temporarily switches the disposable selected store and creates a draf
 
 ## Still pending in the fixed-value audit
 
-1. Complete entity-picker pagination. Observed product fixtures use `cursor.next` URLs; do not assume the first 30 rows form a complete catalog or invent a page-count format.
+1. **Completed in the subsequent catalog batch:** entity-picker pagination follows `cursor.next` with strict fixture/context safety. See `ENGINE-CATALOG-PAGINATION.md` for behavior, limits and validation.
 2. Safe bounded sync redirect handling, HTTP status classification and honest partial/failure reporting.
 3. First-run/default-store presentation and configuration policy. The pre-existing demo bootstrap default has not been removed or claimed to be user-configured by this batch.
 4. Screenshot tooling: remaining fixed product/category/brand/article IDs, counts and sample assumptions. The standalone screenshot/customer flow also needs the newer explicit estimate-consent semantics.

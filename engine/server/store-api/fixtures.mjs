@@ -67,10 +67,11 @@ function kindOf(query) {
   return KIND_PARAMS.map((k) => `${k}=${q.get(k) ?? ''}`).join('&');
 }
 
-export function findFixture(req, { allowLegacy = false } = {}) {
+export function findFixture(req, { allowLegacy = false, strictCatalog = false } = {}) {
   if (!index) load();
   const exact = index.get(fixtureKey(req));
   if (exact) return { fixture: exact, approximate: false };
+  if (strictCatalog) allowLegacy = false;
   const kind = kindOf(req.query);
   const want = req.scope || '';
   let storeId;
@@ -83,6 +84,10 @@ export function findFixture(req, { allowLegacy = false } = {}) {
     // معاملات «نوع» الرد يجب أن تتطابق: component/list?hooks=… (أقسام صفحة) ليست قائمة الرئيسية،
     // و?show_in=pages ليست ?hooks=… — وإلا ظهرت عناصر الرئيسية داخل صفحة المنتج في وضع mock.
     if (kindOf(r.query) !== kind) continue;
+    if (strictCatalog) {
+      const query = (value) => { const q = new URLSearchParams(value || ''); q.delete('lang'); return normalizeQuery(q); };
+      if (r.lang !== req.lang || query(r.query) !== query(req.query)) continue;
+    }
     const bucket = (r.scope || '') === want ? scoped : !r.scope && allowLegacy && storeId && fixtureBelongsToStore(fx, storeId, { allowLegacy: true }) ? legacy : null;
     if (!bucket) continue;
     if (r.lang === req.lang && !bucket.sameLang) bucket.sameLang = fx;

@@ -213,7 +213,7 @@ export async function handleStoreApi(req, res, url) {
                   .finally(() => { if (inflight.get(cacheKey) === pending) inflight.delete(cacheKey); });
               }
             }
-            const local = canShare ? (cached ? { fixture: cached, stale: true } : (() => { const f = findFixture(fxReq); return f && !f.approximate ? f : null; })()) : null;
+            const local = canShare ? (cached ? { fixture: cached, stale: true } : (() => { const f = findFixture(fxReq, { strictCatalog: req.headers['x-studio-catalog'] === '1' }); return f && !f.approximate ? f : null; })()) : null;
             let timer;
             const winner = local
               ? await Promise.race([pending, new Promise((r) => { timer = setTimeout(() => r(null), LIVE_DEADLINE_MS); })]).finally(() => clearTimeout(timer))
@@ -239,7 +239,7 @@ export async function handleStoreApi(req, res, url) {
             if (!(err instanceof UpstreamUnavailable)) throw err;
             // انقطاع: كاش قديم (أي عمر) ← fixture ← 503 — فورًا بلا انتظار مهلة لكل طلب.
             // في الوضع الحي للقراءات العامة فقط: سلة/دخول/مفضلة الزائر لا تُستبدل ببيانات محلية أبدًا.
-            const hit = cached ? { fixture: cached } : real && !publicRead ? null : findFixture(fxReq);
+            const hit = cached ? { fixture: cached } : real && !publicRead ? null : findFixture(fxReq, { strictCatalog: req.headers['x-studio-catalog'] === '1' });
             if (hit) {
               ({ status, body } = hit.fixture);
               source = cached ? 'stale-cache' : 'fallback';
@@ -255,7 +255,7 @@ export async function handleStoreApi(req, res, url) {
         // وضع mock: يُسمح بالـ fixtures القديمة بلا نطاق (allowLegacy) كآخر ملاذ — راجع findFixture.
         // النواقص الجانبية (شارات العروض/التقييم/الكاش باك + شحنات الطلب): نمط المسار
         // (شكل حقيقي مسجّل لمعرّف آخر) أو شكل فارغ صالح — راجع findSideFixture.
-        const hit = findFixture(fxReq, { allowLegacy: true }) || findSideFixture(fxReq);
+        const hit = findFixture(fxReq, { allowLegacy: true, strictCatalog: req.headers['x-studio-catalog'] === '1' }) || findSideFixture(fxReq);
         if (hit) {
           ({ status, body } = hit.fixture);
           source = hit.kind === 'pattern' ? 'mock~pattern'

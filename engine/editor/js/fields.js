@@ -1,3 +1,4 @@
+import { collectCatalogPages, catalogRows } from '/__studio/client/catalog-pages.js';
 import { localeDirection, routeLocale } from '/__studio/client/locales.js';
 // أدوات تحكم الحقول — نفس عناصر ومظهر محرر shiboub-twig (img-card، color-wrap، ed-switch، repeater،
 // catalog-field، ml-wrap…) لكن مدفوعة بمخطط المحرك الرسمي (/api-editor/schema: kind) لا بصيغ Twig.
@@ -325,15 +326,11 @@ export const entityId = (value) => {
 const selectionIds = (value) => [...new Set((Array.isArray(value) ? value : value == null || value === '' ? [] : [value]).map(entityId).filter(Boolean))];
 const storedId = (value) => (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : value);
 
-export function entityRows(payload, kind) {
-  const data = payload?.data ?? payload;
-  const rows = Array.isArray(data) ? data : data?.[kind] || data?.data || [];
-  const flatten = (list) => list.flatMap((row) => [row, ...flatten(row.sub_categories || row.children || [])]);
-  return kind === 'categories' ? flatten(rows) : rows;
-}
+export const entityRows = catalogRows;
 /** الصفحات التعريفية لا نقطة لها في Store API — تُستخرج من روابط القوائم (‎/page-ID‎). */
-async function pagesFromMenus() {
-  const menus = ED.storeMenus[ED.lang] || (await api(`/api-editor/store-menus?lang=${ED.lang}`));
+async function pagesFromMenus(storeId, lang) {
+  const menus = ED.storeMenus[lang] || (await api(`/api-editor/store-menus?lang=${lang}`));
+  if (ED.storeId !== storeId || ED.lang !== lang || (menus.store_id && menus.store_id !== storeId)) throw new Error('تغيّر سياق المتجر أو اللغة أثناء تحميل الكتالوج');
   const out = new Map();
   const walk = (items) => (items || []).forEach((it) => {
     const m = /\/page-(\d+)/.exec(it.url || '');
@@ -343,22 +340,27 @@ async function pagesFromMenus() {
   walk(menus.header); walk(menus.footer);
   return [...out.values()];
 }
-export function loadEntities(kind) {
-  const key = `${ED.storeId}#${kind}#${ED.lang}`;
+let entityGeneration = 0;
+export function loadEntities(kind, { onProgress = () => {} } = {}) {
+  const storeId = ED.storeId, lang = ED.lang, generation = entityGeneration;
+  const key = `${storeId}#${kind}#${lang}`;
   if (!entityCache.has(key)) {
+    const assertCurrent = () => {
+      if (ED.storeId !== storeId || ED.lang !== lang || entityGeneration !== generation) throw new Error('تغيّر سياق المتجر أو اللغة أثناء تحميل الكتالوج');
+    };
     const p = (async () => {
-      if (kind === 'pages') return pagesFromMenus();
-      const ep = ENTITY_ENDPOINTS[kind];
-      if (!ep) throw new Error('نوع كتالوج غير مدعوم: ' + kind);
-      const rows = entityRows(await storeGet(ep), kind);
-      return rows.map((x) => ({ ...x, id: x.id, name: x.name || x.title || String(x.id) }));
+      if (kind === 'pages') { const rows = await pagesFromMenus(storeId, lang); assertCurrent(); return rows; }
+      const route = ENTITY_ENDPOINTS[kind];
+      if (!route) throw new Error('نوع كتالوج غير مدعوم: ' + kind);
+      return collectCatalogPages({ route, kind, lang, assertCurrent, onProgress,
+        read: (route) => storeGet(route, { storeId, lang, catalog: true }) });
     })();
     entityCache.set(key, p);
-    p.catch(() => entityCache.delete(key));
+    p.catch(() => { if (entityCache.get(key) === p) entityCache.delete(key); });
   }
   return entityCache.get(key);
 }
-export const clearEntityCache = () => entityCache.clear();
+export const clearEntityCache = () => { entityGeneration++; entityCache.clear(); };
 
 const PP = { ids: new Set(), onDone: null, list: [], q: '', kind: 'products', multiple: true, max: Infinity, min: 0, token: 0, loading: false, error: '', returnPage: 'component', returnFocus: null };
 function pickerValidation() {
@@ -426,7 +428,9 @@ export async function openPicker(ids, onDone, options = {}) {
   sidebarPage('catalog', '#pp-search');
   paintPickerStatus();
   try {
-    const rows = await loadEntities(PP.kind);
+    const rows = await loadEntities(PP.kind, { onProgress: ({ pages, count }) => {
+      if (token === PP.token && sidebar.view === 'catalog') $('#pp-error').textContent = `جارٍ تحميل الكتالوج… ${pages} صفحة · ${count} عنصر`;
+    } });
     if (token !== PP.token || sidebar.view !== 'catalog') return;
     PP.list = rows; PP.loading = false; ppRenderGrid();
   } catch (error) {

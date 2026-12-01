@@ -406,11 +406,14 @@ export function localPath(url) {
 }
 
 /** طلب مباشر لواجهة المتجر المحلية (كما يطلبها المحرك: شكل React). */
-export async function storeGet(apiPath, { rawLayer = false } = {}) {
+export async function storeGet(apiPath, { rawLayer = false, storeId = ED.storeId, lang = ED.lang, catalog = false, signal } = {}) {
   // ترويسات المحرك نفسها (شكل React المسطّح) — فيشارك المحرر كاش الـ Store API مع المعاينة.
-  const headers = { lang: ED.lang, 'accept-language': ED.lang, 's-theme-type': 'react', 's-source': 'twilight', 's-app-os': 'browser', accept: 'application/json' };
+  const headers = { lang, 'accept-language': lang, ...(storeId ? { 'x-studio-store': storeId } : {}), 's-theme-type': 'react', 's-source': 'twilight', 's-app-os': 'browser', accept: 'application/json' };
   if (rawLayer) headers['x-studio-raw'] = '1';
-  const r = await fetch(`/store/v1/${apiPath.replace(/^\//, '')}`, { headers });
+  if (catalog) headers['x-studio-catalog'] = '1';
+  if (storeId !== ED.storeId || lang !== ED.lang) throw new Error('تغيّر سياق المتجر أو اللغة أثناء تحميل الكتالوج');
+  const r = await fetch(`/store/v1/${apiPath.replace(/^\//, '')}`, { headers, signal: signal || (catalog ? AbortSignal.timeout(30000) : undefined) });
+  if (storeId !== ED.storeId || lang !== ED.lang) throw new Error('تغيّر سياق المتجر أو اللغة أثناء تحميل الكتالوج');
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
