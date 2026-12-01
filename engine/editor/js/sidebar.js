@@ -1,8 +1,8 @@
 // الشريط الجانبي — منقول من محرر shiboub-twig: صفحات فرعية داخل اللوحة (محرر العنصر/المكتبة/الكتالوج)،
-// تغيير العرض بالسحب ولوحة المفاتيح، الطي، وتلميحات شريط الأيقونات (تلميح واحد مثبت على body).
+// العرض أفقيًا على الكمبيوتر والارتفاع رأسيًا في لوحة الجوال، بالسحب ولوحة المفاتيح، مع الطي والتلميحات.
 import { $, $$ } from './core.js';
 
-export const sidebar = { view: 'root', returnFocus: null, returnEntry: null, collapsed: false, width: 420, preferredWidth: 420 };
+export const sidebar = { view: 'root', returnFocus: null, returnEntry: null, collapsed: false, width: 420, preferredWidth: 420, height: 0, preferredHeight: null };
 const sidebarPages = { component: '#component-editor', library: '#element-library', catalog: '#product-picker-overlay' };
 const hooks = { onRoot: [], onCatalogClose: null };
 export const onSidebarRoot = (fn) => hooks.onRoot.push(fn);
@@ -35,21 +35,53 @@ export function closeSidebarPage() {
   hooks.onRoot.forEach((fn) => fn());
   sidebarPage('root');
 }
+const isBottomSheet = () => window.innerWidth <= 860;
+const SHEET_HANDLE_HEIGHT = 32;
 function sidebarBounds() {
-  const max = window.innerWidth <= 860 ? 720 : Math.min(720, Math.max(300, window.innerWidth - 330));
-  return { min: 300, max };
+  return { min: 300, max: Math.min(720, Math.max(300, window.innerWidth - 330)) };
+}
+export function sidebarHeightBounds() {
+  const available = $('.editor-layout').getBoundingClientRect().height;
+  const nav = $('#editor-tabs').getBoundingClientRect().height;
+  const inset = parseFloat(getComputedStyle($('#editor-sidebar')).paddingBottom) || 0;
+  const min = Math.ceil(nav + inset);
+  // Keep some preview reachable even in a short landscape viewport.
+  const max = Math.max(min, Math.floor(available - SHEET_HANDLE_HEIGHT - Math.min(96, available / 4)));
+  return { min, max };
+}
+function defaultSidebarHeight() { return Math.min(512, window.innerHeight * 0.46); }
+function describeResizer(bounds = null) {
+  const mobile = isBottomSheet(), handle = $('#sidebar-resizer');
+  bounds ??= mobile ? sidebarHeightBounds() : sidebarBounds();
+  const value = mobile ? (sidebar.collapsed ? bounds.min : sidebar.height) : sidebar.width;
+  handle.setAttribute('aria-orientation', mobile ? 'horizontal' : 'vertical');
+  handle.setAttribute('aria-label', mobile ? 'تغيير ارتفاع لوحة التحرير' : 'تغيير عرض الشريط الجانبي');
+  handle.setAttribute('aria-valuemin', bounds.min); handle.setAttribute('aria-valuemax', bounds.max);
+  handle.setAttribute('aria-valuenow', Math.round(value)); handle.setAttribute('aria-valuetext', Math.round(value) + ' بكسل');
+  handle.title = mobile
+    ? 'اسحب لأعلى لتوسيع اللوحة ولأسفل لتصغيرها أو طيّها. لوحة المفاتيح: أعلى، أسفل، Home، End. انقر مرتين للارتفاع الافتراضي.'
+    : 'اسحب يمينًا أو يسارًا لتغيير العرض؛ انقر مرتين لاستعادة العرض الافتراضي. لوحة المفاتيح: الأسهم، Home، End.';
+  // Keep the folded mobile grip interactive so touch can reopen the sheet.
+  handle.tabIndex = !mobile && sidebar.collapsed ? -1 : 0;
+  handle.setAttribute('aria-hidden', String(!mobile && sidebar.collapsed));
 }
 export function setSidebarWidth(value, persist = true) {
   const { min, max } = sidebarBounds();
   sidebar.width = Math.round(Math.min(max, Math.max(min, Number(value) || 420)));
   $('.editor-layout').style.setProperty('--sidebar-w', sidebar.width + 'px');
-  const handle = $('#sidebar-resizer');
-  handle.setAttribute('aria-valuemin', min); handle.setAttribute('aria-valuemax', max); handle.setAttribute('aria-valuenow', sidebar.width);
-  handle.setAttribute('aria-valuetext', sidebar.width + ' بكسل');
   $('#sidebar-width-label').textContent = sidebar.width + 'px';
+  if (!isBottomSheet()) describeResizer({ min, max });
   if (persist) { sidebar.preferredWidth = sidebar.width; try { localStorage.setItem('ed-sidebar-width', String(sidebar.width)); } catch {} }
 }
-export function setSidebarCollapsed(collapsed) {
+export function setSidebarHeight(value, persist = true) {
+  const { min, max } = sidebarHeightBounds();
+  const height = Number(value);
+  sidebar.height = Math.round(Math.min(max, Math.max(min, Number.isFinite(height) ? height : defaultSidebarHeight())));
+  $('.editor-layout').style.setProperty('--sidebar-h', sidebar.height + 'px');
+  if (isBottomSheet()) describeResizer({ min, max });
+  if (persist) { sidebar.preferredHeight = sidebar.height; try { localStorage.setItem('ed-sidebar-height', String(sidebar.height)); } catch {} }
+}
+export function setSidebarCollapsed(collapsed, persist = true) {
   sidebar.collapsed = !!collapsed;
   $('.editor-layout').classList.toggle('is-sidebar-collapsed', sidebar.collapsed);
   const body = $('#sidebar-body');
@@ -60,48 +92,88 @@ export function setSidebarCollapsed(collapsed) {
   const label = sidebar.collapsed ? 'توسيع الشريط الجانبي' : 'طي الشريط الجانبي';
   button.setAttribute('aria-label', label); button.dataset.tooltip = label; button.removeAttribute('title');
   button.querySelector('.sidebar-toggle__arrow').setAttribute('d', sidebar.collapsed ? 'm12 9-3 3 3 3' : 'm9 9 3 3-3 3');
-  const resizer = $('#sidebar-resizer');
-  resizer.tabIndex = sidebar.collapsed ? -1 : 0;
-  resizer.setAttribute('aria-hidden', String(sidebar.collapsed));
-  try { localStorage.setItem('ed-sidebar-collapsed', String(sidebar.collapsed)); } catch {}
+  describeResizer();
+  if (persist) try { localStorage.setItem('ed-sidebar-collapsed', String(sidebar.collapsed)); } catch {}
 }
 
 export function wireSidebar() {
   const panels = $('.editor-panels');
   for (const selector of Object.values(sidebarPages)) { const page = $(selector); page.classList.add('sidebar-page'); panels.appendChild(page); }
   $('#sidebar-toggle').onclick = () => { finish(); setSidebarCollapsed(!sidebar.collapsed); };
-  try { sidebar.width = Number(localStorage.getItem('ed-sidebar-width')) || 420; sidebar.collapsed = localStorage.getItem('ed-sidebar-collapsed') === 'true'; } catch {}
-  sidebar.preferredWidth = sidebar.width; setSidebarWidth(sidebar.width, false); setSidebarCollapsed(sidebar.collapsed);
+  try {
+    sidebar.width = Number(localStorage.getItem('ed-sidebar-width')) || 420;
+    const height = Number(localStorage.getItem('ed-sidebar-height'));
+    sidebar.preferredHeight = height > 0 && Number.isFinite(height) ? height : null;
+    sidebar.collapsed = localStorage.getItem('ed-sidebar-collapsed') === 'true';
+  } catch {}
+  sidebar.preferredWidth = sidebar.width;
+  setSidebarWidth(sidebar.width, false);
+  setSidebarHeight(sidebar.preferredHeight ?? defaultSidebarHeight(), false);
+  setSidebarCollapsed(sidebar.collapsed);
   const handle = $('#sidebar-resizer');
   let drag = null;
-  function finish() {
+  function finish(event) {
     if (!drag) return;
-    const id = drag.id; drag = null;
-    if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
+    const previous = drag; drag = null;
+    if (handle.hasPointerCapture(previous.id)) handle.releasePointerCapture(previous.id);
     $('.sidebar-resize-shield')?.remove();
     $('.editor-layout').classList.remove('is-resizing'); handle.classList.remove('is-dragging');
-    setSidebarWidth(sidebar.width);
+    if (previous.mobile) {
+      if (event?.type === 'pointercancel') {
+        setSidebarHeight(previous.collapsed ? (sidebar.preferredHeight ?? defaultSidebarHeight()) : previous.height, false); setSidebarCollapsed(previous.collapsed);
+      } else if (sidebar.height <= sidebarHeightBounds().min + 24) {
+        setSidebarCollapsed(true);
+        setSidebarHeight(sidebar.preferredHeight ?? defaultSidebarHeight(), false);
+      } else {
+        setSidebarHeight(sidebar.height); setSidebarCollapsed(false);
+      }
+    } else setSidebarWidth(sidebar.width);
   }
   handle.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || sidebar.collapsed || window.innerWidth <= 860) return;
+    const mobile = isBottomSheet();
+    if (event.button !== 0 || event.isPrimary === false || drag || (!mobile && sidebar.collapsed)) return;
     event.preventDefault();
-    drag = { id: event.pointerId, start: event.clientX, width: $('#editor-sidebar').getBoundingClientRect().width };
+    drag = { id: event.pointerId, mobile, start: mobile ? event.clientY : event.clientX,
+      width: $('#editor-sidebar').getBoundingClientRect().width,
+      height: $('#editor-sidebar').getBoundingClientRect().height, collapsed: sidebar.collapsed };
     handle.setPointerCapture(event.pointerId);
-    // درع فوق الإطار: بدونه يبتلع الـiframe أحداث المؤشر أثناء السحب
     const shield = document.createElement('div'); shield.className = 'sidebar-resize-shield'; shield.setAttribute('aria-hidden', 'true'); document.body.appendChild(shield);
     $('.editor-layout').classList.add('is-resizing'); handle.classList.add('is-dragging');
   });
-  handle.addEventListener('pointermove', (event) => { if (drag?.id === event.pointerId) setSidebarWidth(drag.width + drag.start - event.clientX, false); });
+  handle.addEventListener('pointermove', (event) => {
+    if (drag?.id !== event.pointerId) return;
+    if (drag.mobile) {
+      if (sidebar.collapsed) setSidebarCollapsed(false, false);
+      setSidebarHeight(drag.height + drag.start - event.clientY, false);
+    } else setSidebarWidth(drag.width + drag.start - event.clientX, false);
+  });
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(name, finish);
   window.addEventListener('blur', finish);
-  handle.addEventListener('dblclick', () => setSidebarWidth(420));
-  handle.addEventListener('keydown', (event) => {
-    const step = event.shiftKey ? 48 : 16;
-    const bounds = sidebarBounds();
-    const next = { ArrowLeft: sidebar.width + step, ArrowRight: sidebar.width - step, Home: bounds.min, End: bounds.max }[event.key];
-    if (next !== undefined) { event.preventDefault(); setSidebarWidth(next); }
+  handle.addEventListener('dblclick', () => {
+    if (isBottomSheet()) { setSidebarCollapsed(false); setSidebarHeight(defaultSidebarHeight()); }
+    else setSidebarWidth(420);
   });
-  window.addEventListener('resize', () => { finish(); setSidebarWidth(sidebar.preferredWidth, false); });
+  handle.addEventListener('keydown', (event) => {
+    const step = event.shiftKey ? 48 : 16, mobile = isBottomSheet();
+    const bounds = mobile ? sidebarHeightBounds() : sidebarBounds();
+    const value = mobile ? (sidebar.collapsed ? bounds.min : sidebar.height) : sidebar.width;
+    const next = mobile
+      ? { ArrowUp: sidebar.collapsed ? Math.max(value + step, bounds.min + 96) : value + step, ArrowDown: value - step, Home: bounds.min, End: bounds.max }[event.key]
+      : { ArrowLeft: value + step, ArrowRight: value - step, Home: bounds.min, End: bounds.max }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    if (mobile) {
+      if (next <= bounds.min) setSidebarCollapsed(true);
+      else { setSidebarCollapsed(false); setSidebarHeight(next); }
+    } else setSidebarWidth(next);
+  });
+  function resize() {
+    finish({ type: 'pointercancel' }); setSidebarWidth(sidebar.preferredWidth, false);
+    setSidebarHeight(sidebar.preferredHeight ?? defaultSidebarHeight(), false);
+    describeResizer();
+  }
+  window.addEventListener('resize', resize);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe($('.editor-layout'));
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && sidebar.view !== 'root' && !$$('.compat-overlay:not(.sidebar-page):not(.hidden)').length) { event.preventDefault(); closeSidebarPage(); }
   });
