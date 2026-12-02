@@ -151,6 +151,7 @@ export const ED = {
   revision: 0,
   sending: false,
   error: null,
+  previewError: null, // Rendering failures are separate from rejected writes.
   lang: 'ar',
   path: '/ar',
   page: 'home',
@@ -214,7 +215,7 @@ function adoptStoreSession(storeId, draftId, response) {
     }
   } catch {}
   ED.history = []; ED.future = []; lastSnap = { key: null, at: 0 }; paintUndo();
-  ED.error = null; updateStatus(); rememberStoreSession();
+  ED.error = null; ED.previewError = null; updateStatus(); rememberStoreSession();
   if (JSON.stringify(ED.state) !== ED.lastSentJson) schedulePush();
 }
 export async function restoreStoreSession(storeId) {
@@ -296,11 +297,12 @@ function afterChange(render) {
 
 export function updateStatus(text) {
   const dirty = isDirty();
+  const error = ED.error || ED.previewError;
   const saved = $('#status-saved');
   if (saved) {
-    saved.textContent = ED.error ? `خطأ: ${ED.error}` : ED.sending ? 'تحديث المعاينة…' : dirty ? '— غير محفوظ' : 'محفوظ';
-    saved.classList.toggle('text-ed-danger', !!ED.error);
-    saved.classList.toggle('text-ed-warn', !ED.error && dirty);
+    saved.textContent = error ? `خطأ: ${error}` : ED.sending ? 'تحديث المعاينة…' : dirty ? '— غير محفوظ' : 'محفوظ';
+    saved.classList.toggle('text-ed-danger', !!error);
+    saved.classList.toggle('text-ed-warn', !error && dirty);
   }
   const btn = $('#btn-save');
   if (btn) btn.classList.toggle('is-dirty', dirty);
@@ -331,12 +333,14 @@ export function push() {
       // One serialized writer; stop on error instead of retrying indefinitely.
       while (JSON.stringify(ED.state) !== ED.lastSentJson) {
         const json = JSON.stringify(ED.state);
+        const identity = previewIdentity();
         ED.revision += 1;
         const r = await api('/api-editor/preview-state', { method: 'POST', body: { draftId: ED.draftId, revision: ED.revision, baseRevision: ED.savedRevision, state: JSON.parse(json) } });
         if (r.stale) { ED.revision = r.revision; continue; }
         ED.lastSentJson = json;
         ED.error = null;
         rememberStoreSession();
+        notifyPreview(identity);
       }
       ED.error = null;
     } catch (err) {
@@ -365,6 +369,7 @@ export function save() {
   saveTask = enqueueMutation(async () => {
     if (!isDirty()) { toast('لا تعديلات غير محفوظة'); return; }
     const sentJson = JSON.stringify(ED.state);
+    const identity = previewIdentity();
     const btn = $('#btn-save');
     btn?.classList.add('is-busy');
     updateStatus('جارٍ الحفظ…');
@@ -379,6 +384,7 @@ export function save() {
       ED.lastSentJson = ED.savedJson;
       ED.error = null;
       rememberStoreSession();
+      notifyPreview(identity);
       toast('تم حفظ التعديلات ✓ — engine/data', 'success');
       updateStatus(isDirty() ? 'حُفظت النسخة المرسلة؛ توجد تعديلات أحدث' : 'تم الحفظ');
       if (isDirty()) schedulePush();
@@ -400,6 +406,7 @@ export function discard() {
   clearTimeout(pushTimer);
   const generation = editGeneration;
   return enqueueMutation(async () => {
+    const identity = previewIdentity();
     try {
       const r = await api('/api-editor/discard', { method: 'POST', body: { draftId: ED.draftId } });
       const saved = r.saved ?? ED.saved;
@@ -414,6 +421,7 @@ export function discard() {
         toast('وصلت تعديلات أحدث أثناء الإلغاء؛ بقيت نسخة العمل وسيُعاد تحديث المعاينة', 'warn');
       }
       ED.error = null;
+      notifyPreview(identity);
       afterChange(['all']);
     } catch (err) {
       ED.error = err.message;
@@ -432,12 +440,20 @@ export function withDraft(path) {
   return u.pathname + u.search + u.hash;
 }
 export function loadFrame(path) {
+  ED.previewError = null;
   ED.path = path;
   $('#frame-loading').hidden = false;
   frame().src = withDraft(path);
 }
+const previewIdentity = () => ({ store_id: ED.storeId, draftId: ED.draftId });
+// Only an acknowledged write may request a repaint. Never retag a late response
+// for a newly selected store or draft. The iframe fetches state; no state is broadcast.
+function notifyPreview(identity) {
+  if (identity.store_id !== ED.storeId || identity.draftId !== ED.draftId) return;
+  postToFrame({ kind: 'refresh', ...identity });
+}
 export function postToFrame(message) {
-  frame().contentWindow?.postMessage({ type: MSG, message }, location.origin);
+  frame()?.contentWindow?.postMessage({ type: MSG, message }, location.origin);
 }
 /** مسار محلي من رابط سلة/المتجر: يحذف الأصل وبادئة dev-xxxx ويطبّق لغة المعاينة. */
 export function localPath(url) {

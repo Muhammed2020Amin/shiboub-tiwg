@@ -199,12 +199,16 @@ function currentPath() {
 }
 function post(message) {
   if (!inEditorFrame) return;
-  window.parent.postMessage({ type: MSG, message: { ...message, store_id: runtime.storeId } }, ORIGIN);
+  window.parent.postMessage({ type: MSG, message: { ...message, store_id: runtime.storeId, draftId: myDraft() } }, ORIGIN);
 }
 window.addEventListener('message', (event) => {
   if (event.origin !== ORIGIN || event.source !== window.parent || event.data?.type !== MSG) return;
   const m = event.data.message || {};
-  if (m.kind === 'refresh') scheduleRefresh('editor');
+  if (m.kind === 'refresh') {
+    if (m.store_id !== undefined && m.store_id !== runtime.storeId) return;
+    if (m.draftId !== undefined && m.draftId !== myDraft()) return;
+    scheduleRefresh('editor');
+  }
   else if (m.kind === 'focus-block') focusBlock(Number(m.index));
   else if (m.kind === 'color-mode') setColorMode(m.mode === 'dark');
   else if (m.kind === 'preferences') applyPreferences(m);

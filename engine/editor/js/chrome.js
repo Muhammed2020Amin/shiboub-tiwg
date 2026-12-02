@@ -193,11 +193,21 @@ function wireFrameMessages() {
     if (applyingApiConfig) return; // Ignore late messages from the previous store's document.
     const m = event.data.message || {};
     if (m.store_id && m.store_id !== ED.storeId) return;
+    if (m.draftId && m.draftId !== ED.draftId) return;
     if (m.kind === 'location' || m.kind === 'ready') {
       onFrameLocation(m.path, m.dark);
-      if (m.kind === 'ready') syncPreviewPreferences();
+      if (m.kind === 'ready') {
+        syncPreviewPreferences();
+        // A write acknowledged during navigation may have messaged the old document.
+        postToFrame({ kind: 'refresh', store_id: ED.storeId, draftId: ED.draftId });
+      }
     } else if (m.kind === 'refreshed') {
+      ED.previewError = null; updateStatus();
       $('#status-message').textContent = `حُدّثت المعاينة في مكانها (${m.ms}ms)`;
+    } else if (m.kind === 'refresh-error') {
+      ED.previewError = 'تعذر تحديث المعاينة؛ حاول مجددًا من زر تحديث المعاينة';
+      updateStatus(ED.previewError);
+      toast(ED.previewError, 'error');
     } else if (m.kind === 'color-mode') {
       paintDarkBtn(!!m.dark);
     }
