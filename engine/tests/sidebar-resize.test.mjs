@@ -21,7 +21,7 @@ async function fixture(t, { width = 390, height = 844, storage = {} } = {}) {
   $('#editor-tabs').getBoundingClientRect = () => rect(390, 52);
   $('#editor-sidebar').getBoundingClientRect = () => rect(
     parseFloat($('.editor-layout').style.getPropertyValue('--sidebar-w')) || 420,
-    $('.editor-layout').classList.contains('is-sidebar-collapsed') ? 52 : parseFloat($('.editor-layout').style.getPropertyValue('--sidebar-h')) || 388);
+    $('.editor-layout').classList.contains('is-sidebar-collapsed') ? 52 : parseFloat($('.editor-layout').style.getPropertyValue('--sidebar-h')) || 400);
   const handle = $('#sidebar-resizer'), captures = new Set();
   handle.setPointerCapture = id => captures.add(id);
   handle.hasPointerCapture = id => captures.has(id);
@@ -45,20 +45,20 @@ test('mobile sheet exposes an accessible horizontal separator with height bounds
   assert.equal(f.handle.getAttribute('aria-orientation'), 'horizontal');
   assert.equal(f.handle.getAttribute('aria-hidden'), 'false');
   assert.equal(f.handle.tabIndex, 0);
-  assert.equal(f.sidebar.height, 388);
-  assert.deepEqual(f.sidebarHeightBounds(), { min: 52, max: 572 });
+  assert.equal(f.sidebar.height, 400);
+  assert.deepEqual(f.sidebarHeightBounds(), { min: 52, max: 616 });
 });
 
 test('vertical pointer drag expands and shrinks mobile height without changing desktop preference', async t => {
   const f = await fixture(t, { storage: { 'ed-sidebar-width': 480 } });
   f.pointer('pointerdown'); f.pointer('pointermove', { y: 350 });
-  assert.equal(f.sidebar.height, 488); assert.equal(f.captures.has(1), true);
+  assert.equal(f.sidebar.height, 500); assert.equal(f.captures.has(1), true);
   f.pointer('pointerup', { y: 350 });
-  assert.equal(f.storage.getItem('ed-sidebar-height'), '488');
+  assert.equal(f.storage.getItem('ed-sidebar-height'), '500');
   assert.equal(f.storage.getItem('ed-sidebar-width'), '480');
   assert.equal(f.$('.sidebar-resize-shield'), null); assert.equal(f.captures.size, 0);
   f.pointer('pointerdown'); f.pointer('pointermove', { y: 520 }); f.pointer('pointerup');
-  assert.equal(f.sidebar.height, 418);
+  assert.equal(f.sidebar.height, 430);
 });
 
 test('drag down folds the mobile sheet, but its grip stays accessible and drag up reopens it', async t => {
@@ -87,14 +87,14 @@ test('mobile keyboard uses Up/Down/Home/End and leaves horizontal arrows untouch
   const f = await fixture(t);
   f.key('Home'); assert.equal(f.sidebar.collapsed, true);
   f.key('ArrowUp'); assert.equal(f.sidebar.collapsed, false); assert.ok(f.sidebar.height >= 148);
-  f.key('End'); assert.equal(f.sidebar.height, 572);
-  f.key('ArrowDown', true); assert.equal(f.sidebar.height, 524);
-  f.key('ArrowLeft'); assert.equal(f.sidebar.height, 524);
+  f.key('End'); assert.equal(f.sidebar.height, 616);
+  f.key('ArrowDown', true); assert.equal(f.sidebar.height, 568);
+  f.key('ArrowLeft'); assert.equal(f.sidebar.height, 568);
 });
 
 test('rotation/viewport clamps height without losing the preferred expanded height or desktop width', async t => {
   const f = await fixture(t, { storage: { 'ed-sidebar-height': 500, 'ed-sidebar-width': 490 } });
-  f.resize(844, 390, 300); assert.equal(f.sidebar.height, 193);
+  f.resize(844, 390, 300); assert.equal(f.sidebar.height, 237);
   assert.equal(f.storage.getItem('ed-sidebar-height'), '500');
   f.resize(390, 844); assert.equal(f.sidebar.height, 500);
   f.resize(1440, 900); assert.equal(f.sidebar.width, 490);
@@ -115,8 +115,8 @@ test('secondary pointers and right clicks do not start or replace an active shee
   const f = await fixture(t);
   f.pointer('pointerdown', { button: 2 }); assert.equal(f.captures.size, 0);
   f.pointer('pointerdown'); f.pointer('pointerdown', { id: 2, primary: false });
-  f.pointer('pointermove', { id: 2, y: 100 }); assert.equal(f.sidebar.height, 388);
-  f.pointer('pointermove', { y: 350 }); assert.equal(f.sidebar.height, 488);
+  f.pointer('pointermove', { id: 2, y: 100 }); assert.equal(f.sidebar.height, 400);
+  f.pointer('pointermove', { y: 350 }); assert.equal(f.sidebar.height, 500);
   f.pointer('pointerup'); assert.equal(f.captures.size, 0);
 });
 

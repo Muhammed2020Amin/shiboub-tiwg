@@ -36,7 +36,7 @@ export function closeSidebarPage() {
   sidebarPage('root');
 }
 const isBottomSheet = () => window.innerWidth <= 860;
-const SHEET_HANDLE_HEIGHT = 32;
+const SHEET_OVERLAP = 12; // Original -mt-3 sheet overlap; the grip adds no layout space.
 function sidebarBounds() {
   return { min: 300, max: Math.min(720, Math.max(300, window.innerWidth - 330)) };
 }
@@ -45,11 +45,13 @@ export function sidebarHeightBounds() {
   const nav = $('#editor-tabs').getBoundingClientRect().height;
   const inset = parseFloat(getComputedStyle($('#editor-sidebar')).paddingBottom) || 0;
   const min = Math.ceil(nav + inset);
-  // Keep some preview reachable even in a short landscape viewport.
-  const max = Math.max(min, Math.floor(available - SHEET_HANDLE_HEIGHT - Math.min(96, available / 4)));
+  // Keep some preview reachable while resizing the existing bottom sheet.
+  const max = Math.max(min, Math.floor(available + SHEET_OVERLAP - Math.min(96, available / 4)));
   return { min, max };
 }
-function defaultSidebarHeight() { return Math.min(512, window.innerHeight * 0.46); }
+function defaultSidebarHeight() {
+  return (window.innerHeight <= 640 ? window.innerHeight * 0.5 : Math.min(512, window.innerHeight * 0.46)) + SHEET_OVERLAP;
+}
 function describeResizer(bounds = null) {
   const mobile = isBottomSheet(), handle = $('#sidebar-resizer');
   bounds ??= mobile ? sidebarHeightBounds() : sidebarBounds();
@@ -62,8 +64,10 @@ function describeResizer(bounds = null) {
     ? 'اسحب لأعلى لتوسيع اللوحة ولأسفل لتصغيرها أو طيّها. لوحة المفاتيح: أعلى، أسفل، Home، End. انقر مرتين للارتفاع الافتراضي.'
     : 'اسحب يمينًا أو يسارًا لتغيير العرض؛ انقر مرتين لاستعادة العرض الافتراضي. لوحة المفاتيح: الأسهم، Home، End.';
   // Keep the folded mobile grip interactive so touch can reopen the sheet.
-  handle.tabIndex = !mobile && sidebar.collapsed ? -1 : 0;
-  handle.setAttribute('aria-hidden', String(!mobile && sidebar.collapsed));
+  const shortLandscape = mobile && window.innerHeight <= 500 && window.innerWidth > window.innerHeight;
+  const hidden = shortLandscape || (!mobile && sidebar.collapsed);
+  handle.tabIndex = hidden ? -1 : 0;
+  handle.setAttribute('aria-hidden', String(hidden));
 }
 export function setSidebarWidth(value, persist = true) {
   const { min, max } = sidebarBounds();

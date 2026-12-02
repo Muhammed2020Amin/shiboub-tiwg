@@ -2451,34 +2451,37 @@
       @apply grid-cols-[minmax(0,1fr)];
     }
     .editor-layout {
-      @apply grid-rows-[minmax(0,1fr)_32px_var(--sidebar-h,min(46dvh,32rem))];
+      @apply grid-rows-[minmax(0,1fr)_0_var(--sidebar-row,min(46dvh,32rem))];
     }
     .editor-layout.is-sidebar-collapsed {
-      @apply grid-rows-[minmax(0,1fr)_32px_auto];
+      @apply grid-rows-[minmax(0,1fr)_0_auto];
     }
     .editor-layout > .preview-area {
       @apply row-[1];
     }
     .editor-layout > .sidebar-resizer {
-      @apply block row-[2] cursor-row-resize rounded-t-3xl border-t bg-ed-panel touch-none;
-      box-shadow: 0 -12px 40px -16px rgb(0 0 0 / 0.35);
+      /* Transparent hit target over the original grip; no additional grid row. */
+      @apply block row-[3] col-start-1 self-start -mt-3 h-6 w-full cursor-row-resize touch-none;
     }
-    .editor-layout > .editor-sidebar {
-      @apply row-[3];
-    }
-    .editor-sidebar {
-      @apply mt-0 flex-col rounded-none border-s-0 border-t-0 shadow-none;
-      padding-bottom: env(safe-area-inset-bottom, 0px);
-    }
-    .sidebar-resizer::before {
-      @apply left-1/2 top-1/2 h-1 w-12 -translate-x-1/2 -translate-y-1/2 bg-ed-border-strong opacity-100;
-    }
-    .sidebar-resizer::after { @apply hidden; }
+    .sidebar-resizer::before, .sidebar-resizer::after { @apply hidden; }
     .sidebar-resizer:focus-visible { outline: 2px solid var(--color-ed-primary); outline-offset: -3px; }
     .is-sidebar-collapsed .sidebar-resizer { @apply pointer-events-auto visible; }
     .is-resizing, .is-resizing *, .sidebar-resize-shield { @apply cursor-row-resize!; }
+    .editor-layout {
+      --sidebar-row: calc(var(--sidebar-h) - 12px);
+    }
+    .editor-layout > .editor-sidebar {
+      @apply row-[3] col-start-1;
+    }
+    .editor-sidebar {
+      @apply -mt-3 flex-col rounded-t-3xl border-s-0 border-t shadow-[0_-12px_40px_-16px_rgb(0_0_0/0.35)];
+    }
+    .editor-sidebar::before {
+      /* مقبض اللوحة السفلية */
+      @apply content-[''] absolute left-1/2 top-1.5 z-1 h-1 w-10 -translate-x-1/2 rounded-full bg-ed-border-strong;
+    }
     .editor-tabs {
-      @apply h-auto w-full flex-row justify-around gap-1 overflow-x-auto overflow-y-hidden border-b border-e-0 px-2 py-1.5;
+      @apply h-auto w-full flex-row justify-around gap-1 overflow-x-auto overflow-y-hidden border-b border-e-0 px-2 pb-1.5 pt-4;
     }
     .etab,
     .sidebar-toggle {
@@ -2526,6 +2529,9 @@
     #btn-save {
       @apply order-first me-1 ms-0;
     }
+    .editor-layout {
+      @apply grid-rows-[minmax(0,1fr)_0_var(--sidebar-row,50dvh)];
+    }
     .preview-statusbar {
       @apply hidden;
     }
@@ -2533,10 +2539,30 @@
       @apply p-1.5 pb-4;
     }
   }
-  /* Keep the vertical sheet gesture when rotating a phone; sidebar.js clamps
-     its height so some preview remains reachable. */
+  /* أفقي قصير: اللوحة بجانب المعاينة (التبويبات تبقى أفقية أعلاها)؛ عند الطي تعود شريطًا سفليًا والمعاينة بالكامل */
   @media (max-width: 860px) and (max-height: 500px) and (orientation: landscape) {
-    .epanel__head .epanel__hint { @apply hidden; }
+    .editor-layout > .sidebar-resizer { @apply hidden; }
+    .editor-layout:not(.is-sidebar-collapsed) {
+      @apply grid-cols-[minmax(0,1fr)_0_min(46vw,24rem)] grid-rows-[minmax(0,1fr)];
+    }
+    .editor-layout:not(.is-sidebar-collapsed) > .editor-sidebar {
+      @apply col-start-3 row-start-1 mt-0 rounded-none border-s border-t-0 shadow-none;
+    }
+    .editor-layout:not(.is-sidebar-collapsed) > .preview-area {
+      @apply col-start-1 row-start-1;
+    }
+    .editor-layout:not(.is-sidebar-collapsed) > .editor-sidebar::before {
+      @apply hidden;
+    }
+    .editor-layout:not(.is-sidebar-collapsed) .editor-tabs {
+      @apply pt-1.5;
+    }
+    .editor-layout:not(.is-sidebar-collapsed) .preview-frame-wrap {
+      @apply pb-1.5;
+    }
+    .epanel__head .epanel__hint {
+      @apply hidden;
+    }
   }
   @media (max-width: 640px) {
     /* الحفظ أول الصف القابل للتمرير — ظاهر دائمًا على الجوال */

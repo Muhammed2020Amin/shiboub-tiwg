@@ -124,11 +124,11 @@ async def main():
             await page.wait_for_function('document.querySelector("#sidebar-resizer").getAttribute("aria-orientation")==="horizontal"')
             await page.wait_for_function('__sidebar.sidebar.height <= __sidebar.sidebarHeightBounds().max')
             geometry = await page.evaluate('''()=>({preview:document.querySelector('.preview-area').getBoundingClientRect().toJSON(),sheet:document.querySelector('#editor-sidebar').getBoundingClientRect().toJSON(),grip:document.querySelector('#sidebar-resizer').getBoundingClientRect().toJSON(),overflow:document.documentElement.scrollWidth>innerWidth})''')
-            assert geometry['sheet']['top'] >= geometry['preview']['bottom']
-            assert geometry['preview']['height'] >= 60
+            assert geometry['sheet']['left'] >= geometry['preview']['right']
+            assert abs(geometry['sheet']['top'] - geometry['preview']['top']) <= 1
             assert not geometry['overflow']
-            assert abs(geometry['grip']['height'] - 32) <= 1
-            await passed('short landscape retains a vertical sheet, clamps height and keeps preview reachable')
+            assert not await handle.is_visible()
+            await passed('short landscape preserves the original side-by-side design without adding a grip')
 
             await page.set_viewport_size({'width': 1440, 'height': 1000})
             await page.wait_for_function('document.querySelector("#sidebar-resizer").getAttribute("aria-orientation")==="vertical"')
@@ -147,7 +147,7 @@ async def main():
                 axis = 'horizontal' if width <= 860 else 'vertical'
                 await page.wait_for_function('(axis)=>document.querySelector("#sidebar-resizer").getAttribute("aria-orientation")===axis', arg=axis)
                 assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
-                assert await handle.is_visible()
+                assert await handle.is_visible(), f'handle hidden at {width}x{view_height}'
                 if width <= 860:
                     assert await page.evaluate('__sidebar.sidebar.height<=__sidebar.sidebarHeightBounds().max')
             await passed('320px phone, tablet and exact 860/861px breakpoint remain usable without horizontal overflow')
