@@ -7,6 +7,7 @@
 //     (queryClient.invalidateQueries + router.invalidate) بلا إعادة تحميل.
 //  4) جسر المحرر (postMessage): إبلاغ المسار الحالي، التمرير لعنصر في الرئيسية، التحديث عند الطلب.
 import { installStudioTransport } from '/__studio/client/transport.js';
+import { waitForRefreshWindow, removableQuery, assertRenderedRoute } from '/__studio/client/refresh-safety.js';
 import { installStudioNavigation } from '/__studio/client/navigation.js';
 
 installStudioNavigation({ getIdentity: () => {
@@ -115,18 +116,17 @@ async function refresh(reason) {
         try {
           const router = await readyRouter();
           const qc = router.options.context?.queryClient;
-          // store/settings و home/components يُحمّلان بـ ensureQueryData داخل beforeLoad/loader بلا مراقب.
-          // invalidateQueries يعلّمهما قديمين فقط و ensureQueryData يعيد النسخة القديمة، و refetchQueries
-          // يتخطاهما لأن الاستعلامات المُرطّبة من SSR بلا queryFn في المتصفح. لذا نزيلهما من الذاكرة
-          // فيجلبهما ensureQueryData من جديد (عبر shim الـ fetch ← x-studio-draft) عند router.invalidate.
-          // menus: قوائم الهيدر/الفوتر قد تأتي من طبقة المحرر (لوحة القوائم) — نفس معاملة store/home.
-          // أما ما له مراقب (useQuery) — مثل home/blocks لأقسام صفحات المنتج/التصنيف (PageBlocks تحمّلها في
-          // المتصفح فقط) — فإزالته تقطع المراقب عن الذاكرة فلا يُعاد جلبه أبدًا: يُبطل ويُعاد جلبه (المراقب يملك queryFn).
-          const shaped = (q) => ['store', 'home', 'menus'].includes(q.queryKey?.[0]);
-          const detached = (q) => shaped(q) && !(q.getObserversCount?.() > 0);
-          qc?.removeQueries?.({ predicate: detached });
-          await qc?.invalidateQueries?.({ predicate: (q) => !detached(q) });
-          await router.invalidate();
+          if (window.navigator?.onLine === false) throw new Error('Preview is offline');
+          await waitForRefreshWindow(router, qc);
+          // Only settled, unobserved shaped data is replaced. Invalidation of
+          // watched data must also leave an existing request alone.
+          qc?.removeQueries?.({ predicate: removableQuery });
+          await qc?.invalidateQueries?.({ predicate: (q) => !removableQuery(q) }, { cancelRefetch: false });
+          // A navigation may have begun while watched queries refetched.
+          await waitForRefreshWindow(router, qc);
+          await router.invalidate({ sync: true });
+          await waitForRefreshWindow(router, qc);
+          assertRenderedRoute(router);
           post({ kind: 'refreshed', reason, ms: Math.round(performance.now() - started), path: currentPath() });
         } catch (err) {
           console.warn('[studio] تعذّر التحديث؛ يمكن إعادة المحاولة من المحرر:', err);

@@ -1,4 +1,8 @@
 {
+  "network.unavailable_title": "تعذر الاتصال مؤقتًا",
+  "network.unavailable_description": "تعذر تحميل بيانات الصفحة. تحقق من الاتصال ثم أعد المحاولة.",
+  "network.retrying": "جارٍ إعادة المحاولة…",
+  "network.retry": "إعادة المحاولة",
   "pages.cart.total": "الإجمالي",
   "pages.cart.empty": "السلة فارغة",
   "pages.cart.continue_shopping": "متابعة التسوق",

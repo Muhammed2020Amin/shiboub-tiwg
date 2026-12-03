@@ -1,4 +1,8 @@
 {
+  "network.unavailable_title": "Connection temporarily unavailable",
+  "network.unavailable_description": "We could not load the page data. Check your connection and try again.",
+  "network.retrying": "Retrying…",
+  "network.retry": "Try again",
   "pages.cart.total": "Total",
   "pages.cart.empty": "Your cart is empty",
   "pages.cart.continue_shopping": "Continue Shopping",

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { waitForRefreshWindow, removableQuery, assertRenderedRoute } from '../client/refresh-safety.js';
 
 // Execute the actual browser refresh/event code without a server, DOM or network.
 const source = fs.readFileSync(new URL('../client/studio-client.js', import.meta.url), 'utf8');
@@ -18,6 +19,7 @@ function harness(invalidate, draft = null, queryClient = {}, storeId = undefined
     close() { this.readyState = 2; closed++; }
   }
   const ctx = vm.createContext({
+    waitForRefreshWindow, removableQuery, assertRenderedRoute,
     readyRouter: async () => ({ options: { context: { queryClient } }, invalidate }),
     post: (m) => messages.push(m), currentPath: () => '/ar', performance,
     console: { warn() {} }, EventSource, myDraft: () => draft,

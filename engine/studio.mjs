@@ -144,6 +144,7 @@ const server = http.createServer(async (req, res) => {
         ['/__studio/client.js', 'studio-client.js'],
         ['/__studio/setup.js', 'setup.js'],
         ['/__studio/client/transport.js', 'transport.js'],
+        ['/__studio/client/refresh-safety.js', 'refresh-safety.js'],
         ['/__studio/client/navigation.js', 'navigation.js'],
         ['/__studio/client/storefront-url.js', 'storefront-url.js'],
         ['/__studio/client/page-paths.js', 'page-paths.js'],

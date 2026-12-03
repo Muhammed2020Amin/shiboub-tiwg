@@ -1,4 +1,5 @@
 import { lazy } from 'react';
+import { RouteLoadError } from './components/common/RouteLoadError';
 import { createRouter } from '@salla.sa/twilight-theme-engine/tanstack';
 import { registry } from '@salla.sa/twilight-theme-engine';
 import {
@@ -155,9 +156,11 @@ export function getRouter() {
 
   // On SSR or first client load: create new router
   const router = createRouter(routeTree);
+  const EngineError = router.options.defaultErrorComponent!;
+  router.update({ defaultErrorComponent: (props) => <RouteLoadError {...props} fallback={EngineError} /> });
 
-  // Only the local Studio injects this marker. Production and regular Salla
-  // development retain the unmodified official router.
+  // Only the local Studio installs the hydration/navigation readiness adapter.
+  // Production and regular Salla development keep the official lifecycle.
   if (import.meta.env.DEV && typeof window !== 'undefined' && document.getElementById('studio-runtime-config')) {
     installStudioRouterLifecycle(router);
   }
