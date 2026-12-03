@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { Scripts, Outlet } from '@tanstack/react-router';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { Scripts, useRouterState } from '@tanstack/react-router';
 import { TwilightProvider } from '@salla.sa/twilight-theme-engine';
 import {
   createTwilightRootRoute,
@@ -11,6 +11,9 @@ import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import themeTranslations from 'virtual:twilight/theme-translations';
 import devSchema from 'virtual:twilight/schema';
 import { ThemeLayout } from '../components/layout/ThemeLayout';
+import { RecoveredScripts } from '../components/common/RecoveredScripts';
+import { RootLoadError, RootRecoveryDocument, RootRecoveryPending } from '../components/common/RootRecovery';
+import { isTransientNetworkError } from '../lib/network-error';
 import { HOME_ROUTE_ID, PRODUCT_ROUTE_ID } from '../lib/routeIds';
 import appCssUrl from '../styles/app.css?url';
 import homeCriticalCss from '../styles/critical.scss?inline';
@@ -27,7 +30,14 @@ const DevSettingsWidget = import.meta.env.DEV
 
 export const Route = createTwilightRootRoute()({
   shellComponent: RootComponent,
+  pendingComponent: RootRecoveryPending,
 });
+
+// Preserve the official error rendering for auth/missing/config/program errors.
+const EngineRootError = Route.options.errorComponent;
+if (EngineRootError) {
+  Route.update({ errorComponent: (props) => <RootLoadError {...props} fallback={EngineRootError} /> });
+}
 
 // Server-only strings: the client bundle skips them; hydration adopts the inlined <style> by its href.
 const CRITICAL_CSS = {
@@ -35,7 +45,22 @@ const CRITICAL_CSS = {
   [PRODUCT_ROUTE_ID]: import.meta.env.SSR ? productCriticalCss : '',
 };
 
-function RootComponent() {
+function RootComponent({ children }: { children: ReactNode }) {
+  const phase = useRouterState({ select: (state) => {
+    const root = state.matches[0];
+    if (root?.status === 'error' && !isTransientNetworkError(root.error)) return 'official-error';
+    return root?.context?.settings ? 'ready' : 'recovering';
+  } });
+  const [startedWithoutSettings] = useState(phase === 'recovering');
+  // The root boundary is INSIDE its shell. Do not mount TwilightProvider here
+  // until settings exist, and render the supplied boundary rather than Outlet
+  // (which would bypass an error in the root's own beforeLoad).
+  if (phase === 'official-error') return children;
+  if (phase === 'recovering') return <RootRecoveryDocument>{children}</RootRecoveryDocument>;
+  return <LoadedRootDocument recovered={startedWithoutSettings}>{children}</LoadedRootDocument>;
+}
+
+function LoadedRootDocument({ children, recovered }: { children: ReactNode; recovered: boolean }) {
   const ctx = getTwilightContext();
   return (
     <html lang={ctx.locale} dir={ctx.dir} suppressHydrationWarning>
@@ -61,8 +86,9 @@ function RootComponent() {
           layout={ThemeLayout}
           toastMobilePosition="top-center"
         >
-          <Outlet />
+          {children}
         </TwilightProvider>
+        {recovered && <RecoveredScripts />}
         <TanStackRouterDevtools position="bottom-right" />
         {DevSettingsWidget && (
           <Suspense fallback={null}>

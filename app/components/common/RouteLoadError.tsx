@@ -8,11 +8,18 @@ export function RouteLoadError({ fallback: Fallback, ...props }: ErrorComponentP
   fallback: ComponentType<ErrorComponentProps>;
 }) {
   if (!isTransientNetworkError(props.error)) return <Fallback {...props} />;
-  return <ConnectionRetry {...props} />;
+  return <TranslatedConnectionRetry {...props} />;
 }
 
-function ConnectionRetry({ reset }: ErrorComponentProps) {
+function TranslatedConnectionRetry(props: ErrorComponentProps) {
   const { t } = useTranslation();
+  return <ConnectionRetry {...props} translate={t} />;
+}
+
+// Also usable before TwilightProvider/i18n exist (initial settings failure).
+export function ConnectionRetry({ reset, translate: t }: ErrorComponentProps & {
+  translate: (key: string, fallback: string) => string;
+}) {
   const router = useRouter();
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
