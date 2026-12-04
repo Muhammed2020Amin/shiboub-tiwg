@@ -17,6 +17,7 @@
 //   4) تذكّر المنتجات من كل رد GET (لتسعير السلة/المفضلة في المحاكاة) ثم الطبقات (overlays).
 import { API_PREFIX, PORT, loadStudioConfig } from '../config.mjs';
 import { findFixture, findSideFixture, normalizeQuery, saveFixture } from './fixtures.mjs';
+import { findCategoryListFixture } from './catalog-fixtures.mjs';
 import { applyOverlays, originFor } from './overlays.mjs';
 import { fetchUpstream, UpstreamUnavailable, responseShape, ENGINE_HEADERS } from './upstream.mjs';
 import { storefronts, hasStorefrontLinks } from './storefront-links.mjs';
@@ -259,10 +260,13 @@ export async function handleStoreApi(req, res, url) {
         // وضع mock: يُسمح بالـ fixtures القديمة بلا نطاق (allowLegacy) كآخر ملاذ — راجع findFixture.
         // النواقص الجانبية (شارات العروض/التقييم/الكاش باك + شحنات الطلب): نمط المسار
         // (شكل حقيقي مسجّل لمعرّف آخر) أو شكل فارغ صالح — راجع findSideFixture.
-        const hit = findFixture(fxReq, { allowLegacy: true, strictCatalog: req.headers['x-studio-catalog'] === '1' }) || findSideFixture(fxReq);
+        const strictCatalog = req.headers['x-studio-catalog'] === '1';
+        const hit = findFixture(fxReq, { allowLegacy: true, strictCatalog })
+          || findCategoryListFixture(fxReq, { strictCatalog }) || findSideFixture(fxReq);
         if (hit) {
           ({ status, body } = hit.fixture);
-          source = hit.kind === 'pattern' ? 'mock~pattern'
+          source = hit.kind === 'derived' ? 'mock~derived'
+            : hit.kind === 'pattern' ? 'mock~pattern'
             : hit.kind === 'empty' ? 'mock~empty'
             : hit.legacy ? 'mock~legacy'
             : hit.approximate ? 'mock~' : 'mock';

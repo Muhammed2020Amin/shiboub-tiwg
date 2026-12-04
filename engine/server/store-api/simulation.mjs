@@ -514,6 +514,13 @@ async function placeOrderHere(ident, { address = {}, payment = 'cod', lang = 'ar
   changed('order', { id });
   return order;
 }
+function ownedOrder(ident, id) {
+  if (!ident.account) fail(400, 'token_not_provided');
+  const account = currentAccount(ident), orders = simulationDb().orders;
+  const order = Object.hasOwn(orders, id) ? orders[id] : null;
+  if (!order || String(order.customer?.id) !== String(account.id)) fail(404, 'الطلب غير موجود');
+  return order;
+}
 // Owners can always read their order; a signed-out checkout session gets only a brief grant.
 // A different signed-in account must not inherit that session's previous customer's access.
 function thankYouOrder(ident, id, unavailableStatus = 404) {
@@ -850,12 +857,16 @@ route('GET', /^\/orders$/, async ({ ident }) => {
 });
 route('GET', /^\/orders\/(\d+)$/, async ({ m, ident, req }) => {
   // كسلة: الزائر بلا توكن ← 400 token_not_provided أيًّا كان الطلب؛ طلب غير موجود أو لغيره ← 404.
-  if (!ident.account) fail(400, 'token_not_provided');
-  const o = simulationDb().orders[m[1]];
-  if (!o || Number(o.customer.id) !== Number(ident.account.id)) fail(404, 'الطلب غير موجود');
+  const o = ownedOrder(ident, m[1]);
   // كسلة: `data` هو الطلب نفسه. ثيمات React ترسل `s-theme-type` فتأخذ شكل Order (actions/amounts…)،
   // وبدونه (findForComponents في المحرّك) يُعاد شكل Twig الذي تقرؤه مكوّنات Twilight.
   return ok(req.headers['s-theme-type'] ? o : twigOrder(o));
+});
+// Private order reads never fall through to captured customer fixtures, even for a nonnumeric id.
+route('GET', /^\/orders\/([^/]+)\/ratings$/, async ({ m, ident }) => {
+  const ratings = ownedOrder(ident, m[1]).ratings ?? [];
+  if (!Array.isArray(ratings)) fail(500, 'Invalid local order ratings');
+  return ok(structuredClone(ratings));
 });
 route('GET', /^\/orders\/(\d+)\/thank-you$/, async ({ m, ident, req }) => {
   const order = thankYouOrder(ident, m[1]);
