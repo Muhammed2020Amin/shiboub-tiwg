@@ -7,7 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 
-import { hostAllowed, svgIsSafe, openEvents, MAX_SSE_CLIENTS, editorStats } from '../server/editor-api.mjs';
+import { hostAllowed, svgIsSafe } from '../server/editor-api.mjs';
+import { createEventStream, MAX_SSE_CLIENTS } from '../server/event-stream.mjs';
 
 const fakeRes = () => {
   const res = new EventEmitter();
@@ -44,6 +45,9 @@ test('SEC-1 read guard: hostAllowed', () => {
 
 // ── 3) SEC-4: سقف SSE ───────────────────────────────────────────────────────
 test('SEC-4 SSE cap:32 clients then429', () => {
+  // Transport limits must not depend on a developer's configured/live store.
+  const stream = createEventStream();
+  const openEvents = stream.open, editorStats = stream.stats;
   const opened = [];
   try {
     for (let i = 0; i < MAX_SSE_CLIENTS; i++) {
@@ -64,6 +68,7 @@ test('SEC-4 SSE cap:32 clients then429', () => {
     // التفريغ: openEvents يسجّل drop على res أيضاً — إطلاق close يزيل كل عميل.
     for (const res of opened) res.emit('close');
     assert.equal(editorStats().sseClients, 0);
+    stream.close();
   }
 });
 

@@ -19,6 +19,7 @@ import { localeCode, FALLBACK_LOCALE } from '../client/locales.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createEventStream } from './event-stream.mjs';
 import { DATA_DIR, DEV_ROOT, INTERNAL_API_BASE, loadStudioConfig, requireStoreConfig, EXTRA_HOSTS, abcPublicHost } from './config.mjs';
 import {
   DRAFT_HEADER,
@@ -145,57 +146,14 @@ export function assertMutationAllowed(req) {
   }
 }
 
-// ── SSE ──
-const sseClients = new Set();
+// ── SSE: byte-bounded queues + drain deadline for slow receivers ──
+const editorEvents = createEventStream({ hello: () => savedMeta() });
+export const broadcast = editorEvents.broadcast;
+export const openEvents = editorEvents.open;
+export const editorStats = editorEvents.stats;
+export { MAX_SSE_CLIENTS } from './event-stream.mjs';
 themeEvents.on('change', (evt) => broadcast('theme-change', evt));
-// تغيّر ملفات الثيم نفسها (app/ و locales/) — مؤشر HMR في شريط المحرر.
 themeEvents.on('hot', (evt) => broadcast('hot', evt));
-export function broadcast(event, data) {
-  if (!sseClients.size) return;
-  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const res of sseClients) {
-    // عميل مات مقبسه بين حدثين: الكتابة ترمي أو تُصدر خطأ — لا يُسقط بثّ بقية العملاء ولا الطلب الحالي.
-    try {
-      res.write(payload);
-    } catch {
-      sseClients.delete(res);
-    }
-  }
-}
-setInterval(() => {
-  for (const res of sseClients) res.write(': ping\n\n');
-}, 25000).unref();
-
-export const MAX_SSE_CLIENTS = 32; // SEC-4: سقف عملاء البث — يمنع استنزاف الذاكرة والأقفال
-export function openEvents(req, res) {
-  if (sseClients.size >= MAX_SSE_CLIENTS) {
-    res.writeHead(429, {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-      'retry-after': '30',
-    });
-    res.end(JSON.stringify({ error: 'Too many SSE clients', limit: MAX_SSE_CLIENTS }));
-    return;
-  }
-  res.writeHead(200, {
-    'content-type': 'text/event-stream; charset=utf-8',
-    'cache-control': 'no-store',
-    connection: 'keep-alive',
-    'x-accel-buffering': 'no',
-  });
-  res.write(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ ...savedMeta(), clients: sseClients.size + 1 })}\n\n`);
-  sseClients.add(res);
-  // انقطاع العميل (إغلاق تبويب، إعادة تحميل، شبكة) — بلا معالج خطأ يُصبح استثناءً غير معالَج يُسقط الاستوديو.
-  const drop = () => sseClients.delete(res);
-  req.on('close', drop);
-  res.on('close', drop);
-  req.on('error', drop);
-  res.on('error', drop);
-}
-
-export function editorStats() {
-  return { sseClients: sseClients.size };
-}
 
 // نفس include[] التي يطلبها المحرك (api/store) — التجهيزات مفهرسة بالاستعلام، والرد بدونها ناقص (بلا theme.settings/font).
 
