@@ -141,6 +141,13 @@ function executionContext() {
 export function createSsrHandler(vite) {
   const serverEnv = vite.environments.ssr;
   if (!serverEnv?.runner) throw new Error('بيئة Vite «ssr» ليست RunnableDevEnvironment — هل بقيت إضافة workerd؟');
+  return createFetchSsrHandler({ loadEntry: () => serverEnv.runner.import(SERVER_ENTRY),
+    fixStacktrace: err => vite.ssrFixStacktrace(err) });
+}
+
+// Share request scope, simulation cookies, cancellation and streaming between
+// the existing development runner and the optional precompiled worker.
+export function createFetchSsrHandler({ loadEntry, fixStacktrace = () => {}, production = false }) {
   return async function handleSsr(req, res) {
     // مسودة المحرر لهذه الصفحة (?_draft= أو x-studio-draft) تنتقل لكل fetch داخلي عبر ALS.
     const config = loadStudioConfig();
@@ -155,11 +162,16 @@ export function createSsrHandler(vite) {
       ? simulationAuthForPage(req, config.storeId) : { cookie: req.headers.cookie, setCookies: [] };
     const cookie = withDevRefreshCookie(auth.cookie, devRefreshToken(draftId, config));
     const webReq = toWebRequest(req, res, cookie);
+    if (production) {
+      // Overwrite, never trust incoming dispatcher headers or a URL's storeId.
+      webReq.headers.set('x-studio-runtime', 'production-v1');
+      webReq.headers.set('x-studio-store', config.storeId);
+    }
     // هوية زائر المحاكاة (كوكي) وجلسة المزامنة (ترويسة من زاحف المزامنة الداخلي) تنتقلان كذلك.
     const simId = simIdFromCookie(req.headers.cookie, config.storeId);
     const syncToken = typeof req.headers['x-studio-sync'] === 'string' ? req.headers['x-studio-sync'] : null;
     try {
-      const mod = await serverEnv.runner.import(SERVER_ENTRY);
+      const mod = await loadEntry();
       await requestContext.run({ storeId: config.storeId, draftId, simId, syncToken }, async () => {
         const webRes = await mod.default.fetch(webReq, workerEnv(), executionContext());
         await sendWebResponse(res, webRes, publicOrigin(req), auth.setCookies);
@@ -167,7 +179,7 @@ export function createSsrHandler(vite) {
     } catch (err) {
       if (webReq.signal.aborted) return res.end(); // العميل غادر — ليس خطأ SSR
       try {
-        vite.ssrFixStacktrace(err);
+        fixStacktrace(err);
       } catch {}
       console.error('[studio:ssr]', err);
       if (!res.headersSent) res.writeHead(500, { 'content-type': 'text/html; charset=utf-8' });

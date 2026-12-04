@@ -91,10 +91,12 @@ export function draftIdFromRequest(req, url) {
 // المخطط يُبنى بدالة المحرك الرسمية buildTwilightSchema نفسها (عبر load لإضافة twilight:schema)
 // لضمان التطابق في تصنيف الحقول والقيم الافتراضية. vite-host يسجّل المُحمِّل.
 let schemaLoader = null;
+let strictSchemaLoader = false;
 let schemaCache = { mtimeMs: -1, schema: null, raw: null };
 
-export function setSchemaLoader(fn) {
+export function setSchemaLoader(fn, { strict = false } = {}) {
   schemaLoader = fn;
+  strictSchemaLoader = strict;
   schemaCache = { mtimeMs: -1, schema: null, raw: null };
 }
 
@@ -103,6 +105,7 @@ export async function refreshSchema() {
   try {
     mtimeMs = fs.statSync(TWILIGHT_JSON).mtimeMs;
   } catch {
+    if (strictSchemaLoader) throw Object.assign(new Error('Missing twilight.json; rebuild Studio production'), { statusCode: 503 });
     return schemaCache.schema; // الملف غائب (نادر) — نحتفظ بآخر مخطط صالح بدل رمي استثناء
   }
   if (schemaCache.schema && schemaCache.mtimeMs === mtimeMs) return schemaCache.schema;
@@ -111,6 +114,7 @@ export async function refreshSchema() {
     raw = JSON.parse(fs.readFileSync(TWILIGHT_JSON, 'utf8'));
   } catch (err) {
     // ملف مكسور أثناء التحرير: نُبقي آخر مخطط صالح وننبّه، فلا ينهار المحرر ولا الاستوديو.
+    if (strictSchemaLoader) throw Object.assign(err, { statusCode: 503 });
     console.warn('[theme-state] تعذّر تحليل twilight.json:', err?.message || err);
     if (schemaCache.schema) return schemaCache.schema;
   }
@@ -119,6 +123,7 @@ export async function refreshSchema() {
     try {
       schema = await schemaLoader();
     } catch (err) {
+      if (strictSchemaLoader) throw err;
       console.warn('[theme-state] تعذر بناء المخطط الرسمي:', err?.message || err);
     }
   }

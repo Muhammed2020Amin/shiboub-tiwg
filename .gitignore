@@ -12,6 +12,7 @@ github-token*
 node_modules/
 engine/node_modules/
 dist/
+.studio-production*/
 build/
 *.tsbuildinfo
 

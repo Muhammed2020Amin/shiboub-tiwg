@@ -28,8 +28,8 @@ import { installCompression } from './server/compression.mjs';
 import { registerOverlay } from './server/store-api/overlays.mjs';
 import { themeSettingsOverlay, homeLayoutOverlay, hookBlocksOverlay, menusOverlay } from './server/store-api/theme-overlay.mjs';
 import { initializeStoreState, installDraftFetch, refreshSchema } from './server/theme-state.mjs';
-import { handleEditorApi, isEditorApiRequest, serveEditorStatic } from './server/editor-api.mjs';
-import { createViteHost } from './server/vite-host.mjs';
+import { handleEditorApi, isEditorApiRequest, serveEditorStatic, hostAllowed } from './server/editor-api.mjs';
+import { runtimeMode } from './server/production-artifact.mjs';
 import { createSsrHandler, publicOrigin } from './server/ssr-runtime.mjs';
 import { simulationOverlay } from './server/store-api/sim-overlay.mjs';
 import { handleSimPages } from './server/sim-pages.mjs';
@@ -53,6 +53,8 @@ if (major < 22 || (major === 22 && minor < 22)) {
   process.exit(1);
 }
 
+const production = runtimeMode() === 'production';
+if (production) process.env.NODE_ENV = 'production';
 const studio = loadStudioConfig();
 initializeStoreResources();
 initializeSimulation();
@@ -81,14 +83,18 @@ if (process.env.STUDIO_VERBOSE !== '1') {
 process.env.VITE_API_URL = INTERNAL_API_BASE;
 process.env.VITE_STORE_DOMAIN = studio.storeId || ''; // Never inherit an unrelated framework/demo .env value.
 
+const productionHost = production
+  ? await (await import('./server/production-host.mjs')).createProductionHost(THEME_ROOT) : null;
 let viteMiddlewares = null;
-let ssrHandler = null;
+let ssrHandler = productionHost?.handleSsr || null;
 let viteStarting;
 async function ensureVite() {
+  if (productionHost) return;
   if (viteStarting) return viteStarting;
   if (!loadStudioConfig().storeId) return;
   process.env.VITE_STORE_DOMAIN = loadStudioConfig().storeId;
   viteStarting = (async () => {
+    const { createViteHost } = await import('./server/vite-host.mjs');
     const { vite } = await createViteHost({ httpServer: server });
     ssrHandler = createSsrHandler(vite);
     await refreshSchema().catch((err) => console.warn('[studio] المخطط:', err?.message || err));
@@ -130,6 +136,14 @@ const server = http.createServer(async (req, res) => {
     // ضغط كل المسارات النصية (HTML/JSON/JS) حسب Accept-Encoding — يُثبَّت قبل
     // installHtmlRewrite (الذي يأتي لاحقًا لمسار الصفحة) فيكون الضغط طبقة داخلية.
     installCompression(res);
+    // Vite no longer guards preview/static requests in the prebuilt runtime.
+    // Keep the Studio allowlist, including validation of the real proxy hop.
+    if (production && (!hostAllowed(req.headers.host)
+      || (req.headers['x-forwarded-host'] && !hostAllowed(req.headers['x-forwarded-host'])))) {
+      req.resume();
+      res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+      return res.end('Host not allowed');
+    }
     if (handleFirstRun(req, res, url)) return;
     if (isStoreApiRequest(url.pathname)) return await handleStoreApi(req, res, url);
     if (isStudioApiRequest(url.pathname)) return await handleStudioApi(req, res, url);
@@ -186,8 +200,9 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(302, { location: `/editor${url.search}` });
       return res.end();
     }
-    if (!viteMiddlewares && loadStudioConfig().storeId) await ensureVite();
-    if (!viteMiddlewares) {
+    if (productionHost && await productionHost.serveStatic(req, res, url)) return;
+    if (!productionHost && !viteMiddlewares && loadStudioConfig().storeId) await ensureVite();
+    if (!ssrHandler || (!productionHost && !viteMiddlewares)) {
       res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '2' });
       return res.end('الاستوديو يبدأ… أعد التحميل بعد ثوانٍ');
     }
@@ -223,9 +238,8 @@ const server = http.createServer(async (req, res) => {
       ['</body>', `${STUDIO_CLIENT_TAG}</body>`],
     ]);
     // أصول Vite/HMR أولًا، وما لم تخدمه Vite يذهب إلى SSR (مثل workerd في الإنتاج).
-    viteMiddlewares(req, res, () => {
-      ssrHandler(req, res);
-    });
+    if (productionHost) await ssrHandler(req, res);
+    else viteMiddlewares(req, res, () => { ssrHandler(req, res); });
   } catch (err) {
     console.error('[studio] request error', err);
     if (!res.headersSent) res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
@@ -260,12 +274,14 @@ server.on('upgrade', (req, socket) => {
 server.listen(PORT, HOST, async () => {
   console.log(`[studio] يستمع على http://${HOST}:${PORT}  (الثيم: ${THEME_ROOT})`);
   console.log(`[studio] وضع البيانات: ${studio.mode} · المتجر: ${studio.storeId}`);
+  console.log(`[studio] runtime: ${production ? 'production (prebuilt; no Vite/HMR)' : 'development (Vite/HMR)'}`);
   try {
     if (!studio.storeId) {
       console.log(`[studio] يلزم اختيار متجر → http://localhost:${PORT}/editor (لن يُختَر متجر عرض تلقائيًا)`);
       return;
     }
     await ensureVite();
+    if (productionHost) console.log('[studio] جاهز → /editor · /api-studio/status (production)');
     if (studio.mode !== 'mock') {
       // نافذة الدخول الرسمية (accounts.salla.com) لا تثق إلا بصفحات localhost ونطاقات سلة — كـ salla theme dev
       console.log(`[studio] الوضع الحي حقيقي بالكامل (لا محاكاة). للدخول الحقيقي افتح: http://localhost:${PORT}/editor`);

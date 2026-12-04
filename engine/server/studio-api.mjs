@@ -1,3 +1,4 @@
+import { runtimeMode } from './production-artifact.mjs';
 import { initializeStoreState } from './theme-state.mjs';
 import { initializeStoreResources } from './store-resources.mjs';
 // /api-studio/* — حالة الاستوديو، سجل طلبات الـ Store API، تبديل وضع البيانات.
@@ -114,6 +115,7 @@ async function route(req, res, url) {
     return json(res, 200, {
       ok: true,
       mode: cfg.mode,
+      runtime: runtimeMode(),
       store_id: cfg.storeId,
       configuration_required: !cfg.storeId,
       fixtures: allFixtures().length,

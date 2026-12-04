@@ -3,19 +3,23 @@ import { twilightReact } from '@salla.sa/twilight-theme-engine/vite';
 import { visualizer } from 'rollup-plugin-visualizer';
 import path from 'path';
 
+const studioBuild = process.env.STUDIO_BUILD === '1';
+
 export default defineConfig(async () => ({
+  envPrefix: studioBuild ? 'STUDIO_PUBLIC_' : 'VITE_',
+  define: { 'import.meta.env.STUDIO_PRODUCTION': JSON.stringify(studioBuild) },
   plugins: [
     // twilightReact() registers and configures the SSR runtime, so a theme
     // configures no server runtime of its own.
     ...(await twilightReact({
       localesDir: './locales',
     })),
-    visualizer({
+    ...(studioBuild ? await (await import('./engine/build-tools/studio-plugins.mjs')).studioBuildPlugins() : [visualizer({
       open: false,
       gzipSize: true,
       brotliSize: true,
       filename: 'dist/stats.html',
-    }),
+    })]),
   ],
   resolve: {
     alias: [

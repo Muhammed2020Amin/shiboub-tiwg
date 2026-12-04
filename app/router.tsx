@@ -169,8 +169,9 @@ export function getRouter() {
   }
 
   // Only the local Studio installs the hydration/navigation readiness adapter.
-  // Production and regular Salla development keep the official lifecycle.
-  if (import.meta.env.DEV && typeof window !== 'undefined' && document.getElementById('studio-runtime-config')) {
+  // Standard Salla builds keep the official lifecycle; the optional Studio
+  // production artifact uses the same editor adapter as Studio development.
+  if ((import.meta.env.DEV || import.meta.env.STUDIO_PRODUCTION) && typeof window !== 'undefined' && document.getElementById('studio-runtime-config')) {
     installStudioRouterLifecycle(router);
     window.__STUDIO_STALE_REFRESH__ = createStaleRefreshGuard({
       router, queryClient: router.options.context.queryClient,

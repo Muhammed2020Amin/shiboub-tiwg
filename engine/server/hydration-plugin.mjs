@@ -3,9 +3,9 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { THEME_ROOT } from './config.mjs';
 
-// Dev-only route decoration after TanStack's route splitting. Do not edit
+// Studio-only route decoration after TanStack's route splitting. Do not edit
 // generated route files, fork router internals, or use arbitrary hydration delays.
-export function studioHydrationPlugin() {
+export function studioHydrationPlugin({ production = false } = {}) {
   const require = createRequire(path.join(THEME_ROOT, 'package.json'));
   const ts = require('typescript');
   const routeRoot = path.join(THEME_ROOT, 'app', 'routes') + path.sep;
@@ -14,7 +14,7 @@ export function studioHydrationPlugin() {
   return {
     name: 'shiboub-studio:page-hydration',
     enforce: 'post',
-    apply: 'serve',
+    apply: production ? 'build' : 'serve',
     transform(code, id) {
       const file = id.split('?')[0];
       const isRoute = file.startsWith(routeRoot)

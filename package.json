@@ -14,7 +14,9 @@
     "check:manifest": "twilight-check-manifest",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "build:studio": "node engine/scripts/build-studio.mjs",
+    "start:studio": "node engine/production.mjs"
   },
   "dependencies": {
     "@salla.sa/twilight-components-react": "^3.0.2",
