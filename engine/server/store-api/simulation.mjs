@@ -15,7 +15,7 @@
 // (login.url) وتستدعي auth/{type}/send_verification ← verify ← register هنا. رمز التحقق: 1111.
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { INTERNAL_API_BASE, PORT } from '../config.mjs';
+import { API_PREFIX, INTERNAL_API_BASE, PORT } from '../config.mjs';
 import { commerceProfile, calculateCartPricing, normalizeCommerceOverrides, roundMoney, productCurrency, currencyCode } from './simulation-commerce.mjs';
 import { allFixtures } from './fixtures.mjs';
 import { fixtureBelongsToStore } from '../store-resources.mjs';
@@ -367,6 +367,59 @@ function phoneFrom(body) {
   return number ? { number, country, code: code.startsWith('+') ? code : `+${code}` } : null;
 }
 
+// ───────────────────────── بيانات الحساب المحلية ─────────────────────────
+function currentAccount(ident) {
+  const account = ident.account;
+  if (!account || simulationDb().accounts[account.id] !== account) fail(401, 'Unauthenticated');
+  return account;
+}
+function accountPaging(url, defaultSize) {
+  const read = (name, fallback, max = Number.MAX_SAFE_INTEGER) => {
+    const raw = url.searchParams.get(name);
+    if (raw === null) return fallback;
+    const value = /^\d+$/.test(raw) ? Number(raw) : NaN;
+    if (!Number.isSafeInteger(value) || value < 1 || value > max) fail(422, `Invalid ${name}`);
+    return value;
+  };
+  return { page: read('page', 1), perPage: read('per_page', defaultSize, 100) };
+}
+function accountNotifications(account) { return account.notifications || []; }
+function notificationView(notification, lang) {
+  const minutes = Math.max(0, Math.floor((Date.now() / 1000 - notification.created_at) / 60));
+  return { ...notification, time_ago: new Intl.RelativeTimeFormat(lang === 'ar' ? 'ar' : 'en', { numeric: 'auto' }).format(-minutes, 'minute') };
+}
+function markNotifications(account, id) {
+  const previous = account.notifications, rows = accountNotifications(account);
+  if (id != null && !rows.some(n => String(n.id) === id)) fail(404, 'الإشعار غير موجود');
+  const updated = rows.map(n => (!n.is_read && (id == null || String(n.id) === id)) ? { ...n, is_read: true } : n);
+  if (updated.every((n, i) => n === rows[i])) return;
+  account.notifications = updated;
+  try { changed('notifications', { id: account.id }); }
+  catch (error) { account.notifications = previous; throw error; }
+}
+function deleteLocalAccount(ident) {
+  const account = currentAccount(ident), entry = simulationEntry(), previous = entry.db;
+  const owned = id => String(id) === String(account.id);
+  const removedCarts = new Set(Object.entries(previous.carts).filter(([, c]) => owned(c.owner?.account)).map(([id]) => id));
+  const removedOrders = new Set(Object.entries(previous.orders).filter(([, o]) => owned(o.customer?.id)).map(([id]) => id));
+  const sessions = { ...previous.sessions };
+  for (const [sid, session] of Object.entries(sessions)) {
+    const grants = Object.entries(session.thankYouOrders || {});
+    const remaining = grants.filter(([id, grant]) => !owned(grant?.accountId) && !removedOrders.has(id));
+    if (removedCarts.has(String(session.cartId)) || remaining.length !== grants.length)
+      sessions[sid] = { ...session, cartId: removedCarts.has(String(session.cartId)) ? null : session.cartId,
+        thankYouOrders: Object.fromEntries(remaining) };
+  }
+  // Publish an account-scoped copy only after constructing it. A failed durable write restores
+  // the original objects, including active sessions; never return a successful partial deletion.
+  const accounts = { ...previous.accounts }; delete accounts[account.id];
+  entry.db = { ...previous, accounts, sessions,
+    carts: Object.fromEntries(Object.entries(previous.carts).filter(([id]) => !removedCarts.has(id))),
+    orders: Object.fromEntries(Object.entries(previous.orders).filter(([id]) => !removedOrders.has(id))) };
+  try { changed('account-deleted', { id: account.id }); }
+  catch (error) { entry.db = previous; throw error; }
+}
+
 // ───────────────────────── الطلبات ─────────────────────────
 const money = (amount, currency) => ({ amount: roundMoney(amount, currency), currency });
 const orderDate = (ms) => ({ date: new Date(ms).toISOString().replace('T', ' ').slice(0, 19) + '.000000', timezone_type: 3, timezone: 'Asia/Riyadh' });
@@ -385,6 +438,7 @@ async function placeOrderHere(ident, { address = {}, payment = 'cod', lang = 'ar
   const street = clean(address.street, 240);
   if (!city || !street) fail(422, 'المدينة والعنوان مطلوبان');
   const view = await cartView(cart, lang);
+  currentAccount(ident); // Deletion may have completed while catalog/pricing was awaited.
   for (const l of view.items) if (!l.is_available) fail(422, `«${l.product_name}» غير متوفر بالكمية المطلوبة`);
   if (!view.currency || view.pricing.warnings.some((warning) => ['product_currency_mismatch', 'product_currency_unavailable'].includes(warning))) fail(422, 'عملة الأسعار غير متاحة أو غير متسقة؛ أكمل إعدادات المحاكاة');
   if (!view.pricing.complete && allowEstimate !== true) fail(422, 'الضريبة أو الشحن غير مكتملين؛ أكمل إعدادات المحاكاة أو وافق صراحة على طلب تقديري محلي');
@@ -441,6 +495,10 @@ async function placeOrderHere(ident, { address = {}, payment = 'cod', lang = 'ar
   };
   simulationDb().orders[id] = order;
   a.orders = [id, ...(a.orders || [])].slice(0, 200);
+  a.notifications = [{ id, title: lang === 'ar' ? 'طلب جديد (محاكاة)' : 'New order (simulation)',
+    body: lang === 'ar' ? `تم تسجيل الطلب المحلي #${order.reference_id}` : `Local order #${order.reference_id} was placed`,
+    color: '#3b82f6', icon: 'sicon-bell', url: `/${lang}/account/orders/${id}`,
+    is_read: false, created_at: Math.floor(now / 1000) }, ...accountNotifications(a)].slice(0, 200);
   cart.items = [];
   cart.coupon = null;
   if (ident.session) {
@@ -709,7 +767,40 @@ route('POST', /^\/profile\/(?:update|contacts\/update)$/, async ({ ident, body }
   changed('account', { id: a.id });
   return ok(userPayload(a));
 });
-route('GET', /^\/profile\/notifications\/unread$/, async () => ok({ count: 0 }));
+route('DELETE', /^\/profile$/, async ({ ident, req }) => {
+  deleteLocalAccount(ident);
+  // Account absence revokes every old local JWT, not just the current browser's cookies.
+  return { ...ok({ message: 'حُذف الحساب المحلي' }), cookies: tokenCookie(req, null) };
+});
+route('GET', /^\/profile\/notifications\/unread$/, async ({ ident }) =>
+  ok({ count: ident.account ? accountNotifications(currentAccount(ident)).filter(n => !n.is_read).length : 0 }));
+route('GET', /^\/notifications$/, async ({ ident, url, lang }) => {
+  const rows = accountNotifications(currentAccount(ident)), { page, perPage } = accountPaging(url, 20);
+  return ok(rows.slice((page - 1) * perPage, page * perPage).map(n => notificationView(n, lang)),
+    { cursor: { current: page, previous: page > 1 ? page - 1 : null, next: page * perPage < rows.length ? page + 1 : null, count: rows.length } });
+});
+route('PUT', /^\/notifications\/([^/]+)\/read$/, async ({ ident, m }) => {
+  markNotifications(currentAccount(ident), m[1]); return ok({});
+});
+route('PUT', /^\/notifications\/read-all$/, async ({ ident }) => {
+  markNotifications(currentAccount(ident)); return ok({});
+});
+route('GET', /^\/balance\/wallet$/, async ({ ident, req, url, origin }) => {
+  const account = currentAccount(ident), { page, perPage } = accountPaging(url, 10);
+  // Empty accounts have no funds. Never invent cashback, payments, exchange rates or transactions.
+  const wallet = account.wallet || { balance: 0, transactions: [] };
+  if (!Number.isFinite(wallet.balance) || !Array.isArray(wallet.transactions)) fail(500, 'Invalid local wallet state');
+  const currency = wallet.currency || commerceProfile().currency;
+  if (req.headers.currency && currency && req.headers.currency !== currency)
+    fail(409, 'عملة المحفظة المحلية لا تطابق العملة المطلوبة', { code: 'MOCK_CURRENCY_UNAVAILABLE' });
+  if (!currency && (wallet.balance !== 0 || wallet.transactions.length))
+    fail(503, 'عملة المحفظة المحلية غير معروفة', { code: 'MOCK_WALLET_CURRENCY_UNAVAILABLE' });
+  return ok({ balance: wallet.balance, transactions: {
+    data: wallet.transactions.slice((page - 1) * perPage, page * perPage),
+    next_page_url: page * perPage < wallet.transactions.length
+      ? `${origin}${API_PREFIX}/balance/wallet?page=${page + 1}&per_page=${perPage}` : null,
+  } });
+});
 
 // المفضلة
 route('GET', /^\/products\/favorites$/, async ({ ident }) => {
@@ -869,7 +960,7 @@ function resetSimulationHere(keepAccounts) {
   const commerce_overrides = simulationDb().commerce_overrides;
   const secret = keepAccounts ? simulationDb().secret : emptySimulation().secret;
   const accounts = keepAccounts ? simulationDb().accounts : {};
-  if (keepAccounts) for (const a of Object.values(accounts)) Object.assign(a, { wishlist: [], orders: [], cartId: null });
+  if (keepAccounts) for (const a of Object.values(accounts)) Object.assign(a, { wishlist: [], orders: [], cartId: null, notifications: [], wallet: { balance: 0, transactions: [] } });
   simulationEntry().db = { ...emptySimulation(), secret, accounts, commerce_overrides, seq: keepAccounts ? simulationDb().seq : 900000001 };
   changed('reset');
   return simSummary();
