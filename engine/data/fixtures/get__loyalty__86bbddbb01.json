@@ -1,0 +1,168 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/loyalty",
+    "query": "",
+    "lang": "ar",
+    "scope": "[\"1886435134\",\"\",\"\",\"\",\"\",\"\",\"engine\"]"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": {
+      "loyalty_program_id": 1996363515,
+      "name": "نظام الولاء",
+      "description": "نظام الولاء",
+      "image": "https://s3.eu-central-1.amazonaws.com/cdn.salla.sa/tmp%2Fimages%2Ffjwywhti.png",
+      "customer": null,
+      "points": [
+        {
+          "type": "order",
+          "name": "الطلب من المتجر",
+          "description": "تسوق الآن",
+          "points": 2,
+          "icon": "sicon-cart",
+          "color": "#000000",
+          "url": "https://theme.selia-tech.com/ar/",
+          "id": 1249620102,
+          "key": "BUY_FROM_STORE",
+          "status": true,
+          "is_completed": false,
+          "target_url": "https://theme.selia-tech.com/ar/",
+          "share_store_url": "https://theme.selia-tech.com/ar/",
+          "steps": [],
+          "branches": [],
+          "sort": 5,
+          "conditions": [
+            {
+              "name": "النقاط المستحقة لكل ريال يُنفق في المتجر الإلكتروني",
+              "key": "CONDITION_BUY_FROM_STORE_FOR_UNIT",
+              "points": 2,
+              "condition": "total_order",
+              "value": null,
+              "op": "="
+            }
+          ]
+        },
+        {
+          "type": "share",
+          "name": "مشاركة رابط المتجر",
+          "description": "شارك رابطك",
+          "points": 22,
+          "icon": "sicon-strike",
+          "color": null,
+          "url": "",
+          "id": 1224314532,
+          "key": "AFFILIATE_LINK",
+          "status": true,
+          "is_completed": false,
+          "target_url": "",
+          "share_store_url": "",
+          "steps": [
+            {
+              "title": "شارك أصدقائك رابط المتجر الإلكتروني لزيارته",
+              "name": "شارك أصدقائك رابط المتجر الإلكتروني لزيارته",
+              "key": "affiliate_link_1"
+            },
+            {
+              "title": "ادعُ أصدقاءك للتسجيل عبر رابطك",
+              "name": "ادعُ أصدقاءك للتسجيل عبر رابطك",
+              "key": "affiliate_link_2"
+            },
+            {
+              "title": "اكسب 22 نقطه عند إكمال أحد أصدقائك طلبه الأول",
+              "name": "اكسب 22 نقطه عند إكمال أحد أصدقائك طلبه الأول",
+              "key": "affiliate_link_3"
+            }
+          ],
+          "branches": [],
+          "sort": 7,
+          "conditions": []
+        }
+      ],
+      "prizes": [
+        {
+          "type": "coupon_discount",
+          "title": "الخصومات",
+          "items": [
+            {
+              "id": 1109367297,
+              "name": "كوبون خصم 30  %",
+              "description": "اشتري بقيمة 100 ريال سعودي واحصل على خصم 50٪",
+              "url": null,
+              "image": "https://s3.eu-central-1.amazonaws.com/cdn.salla.sa/tmp%2Fimages%2Foziglg.jpg",
+              "cost_points": 20,
+              "prize_url": null,
+              "coupon_type": "P",
+              "coupon_amount": "30",
+              "coupon_maximum_amount": "13.31",
+              "included_category_ids": [
+                437062274
+              ],
+              "excluded_category_ids": [],
+              "included_brand_ids": [],
+              "excluded_brand_ids": [],
+              "brands": [],
+              "excludedBrands": [],
+              "categories": [
+                {
+                  "id": 437062274,
+                  "name": "نسائي",
+                  "image": null,
+                  "urls": {
+                    "customer": "https://theme.selia-tech.com/ar/نسائي/c437062274",
+                    "admin": "https://s.salla.sa/categories"
+                  },
+                  "parent_id": 0,
+                  "sort_order": 1,
+                  "product_sort_type": "unified",
+                  "status": "active",
+                  "show_in": {
+                    "app": true,
+                    "salla_points": false
+                  },
+                  "has_hidden_products": false,
+                  "update_at": "2023-12-04 16:40:53",
+                  "metadata": {
+                    "title": null,
+                    "description": null,
+                    "url": null
+                  },
+                  "scopes": []
+                }
+              ],
+              "excludedCategories": [],
+              "included_product_ids": [],
+              "excluded_product_ids": [],
+              "order_minimum_amount": "26.62",
+              "product_id": null,
+              "use_product_image": 0,
+              "free_shipping_maximum_amount": "0.00",
+              "free_shipping_terms_apply": false,
+              "status": 1,
+              "key": "COUPON_DISCOUNT",
+              "redemption_channels": [
+                "online_store",
+                "mobile_app",
+                "salla_points"
+              ],
+              "products": [],
+              "excludedProducts": []
+            }
+          ]
+        }
+      ],
+      "promotion_title": "استبدل نقاطك الآن بهدايا رائعة",
+      "promotion_description": "استبدل نقاط الولاء الخاصة بك الآن بهدايا رائعة مثل الشحن المجاني اومنتجات مجانية اوكوبونات خصم",
+      "prize_promotion_title": "استبدل نقاطك الآن بهدايا رائعة",
+      "prize_promotion_description": "استبدل نقاط الولاء الخاصة بك الآن بهدايا رائعة مثل الشحن المجاني اومنتجات مجانية اوكوبونات خصم",
+      "status": true,
+      "points_validity_by": null,
+      "points_validity_value": null,
+      "prize_promotion_logo": "/themes/default/assets/images/flat.svg",
+      "id": 1996363515
+    }
+  },
+  "recorded_at": "2026-12-04T17:45:46.371Z"
+}

@@ -1,0 +1,260 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/categories",
+    "query": "",
+    "lang": "ar",
+    "scope": "[\"1886435134\",\"\",\"\",\"\",\"\",\"\",\"engine\"]"
+  },
+  "status": 200,
+  "body": {
+    "status": 200,
+    "success": true,
+    "data": [
+      {
+        "id": "gyplpb",
+        "id_": 437062274,
+        "name": "نسائي",
+        "url": "https://theme.selia-tech.com/ar/نسائي/c437062274",
+        "icon": null,
+        "image": null,
+        "sub_categories": [
+          {
+            "id": "BxVvyR",
+            "id_": 150850188,
+            "name": "عبايات",
+            "url": "https://theme.selia-tech.com/ar/selia-abayas/c150850188",
+            "icon": null,
+            "image": "https://cdn.salla.sa/gzRDg/categories/eG8MRPvoNxTJIVwIKg9A4MZoP2l0DMqq2N4HZy27.webp",
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "EbBOmy",
+            "id_": 79947480,
+            "name": "فساتين",
+            "url": "https://theme.selia-tech.com/ar/فساتين/c79947480",
+            "icon": null,
+            "image": "https://cdn.salla.sa/gzRDg/categories/XJYvC2eK3aQGbRDdIEwXeyAZZ0Ia9VZTrZsFddqg.jpg",
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "PDByoq",
+            "id_": 1178561261,
+            "name": "اكسسوارات",
+            "url": "https://theme.selia-tech.com/ar/اكسسوارات/c1178561261",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "jgVnNg",
+            "id_": 1843570927,
+            "name": "احذية",
+            "url": "https://theme.selia-tech.com/ar/احذية/c1843570927",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "yKbonD",
+            "id_": 895358187,
+            "name": "أوشحة",
+            "url": "https://theme.selia-tech.com/ar/أوشحة/c895358187",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "vYgyBG",
+            "id_": 366409181,
+            "name": "أظافر",
+            "url": "https://theme.selia-tech.com/ar/أظافر/c366409181",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "Kbnlvq",
+            "id_": 1739789534,
+            "name": "مكياج",
+            "url": "https://theme.selia-tech.com/ar/مكياج/c1739789534",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "RKdynw",
+            "id_": 2029371355,
+            "name": "نظارات",
+            "url": "https://theme.selia-tech.com/ar/نظارات/c2029371355",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          }
+        ],
+        "items": null
+      },
+      {
+        "id": "zogaOO",
+        "id_": 928408293,
+        "name": "رجالي",
+        "url": "https://theme.selia-tech.com/ar/رجالي/c928408293",
+        "icon": "sicon-store",
+        "image": null,
+        "sub_categories": [],
+        "items": null
+      },
+      {
+        "id": "KbzrKG",
+        "id_": 274868012,
+        "name": "أطفال",
+        "url": "https://theme.selia-tech.com/ar/أطفال/c274868012",
+        "icon": null,
+        "image": "",
+        "sub_categories": [],
+        "items": null
+      },
+      {
+        "id": "WzaBvr",
+        "id_": 1676237565,
+        "name": "منتجات رقمية",
+        "url": "https://theme.selia-tech.com/ar/منتجات-رقمية/c1676237565",
+        "icon": "sicon-store",
+        "image": null,
+        "sub_categories": [],
+        "items": null
+      },
+      {
+        "id": "bZvXnx",
+        "id_": 1564635609,
+        "name": "عطور",
+        "url": "https://theme.selia-tech.com/ar/عطور/c1564635609",
+        "icon": "sicon-store",
+        "image": null,
+        "sub_categories": [
+          {
+            "id": "mgreBY",
+            "id_": 766820803,
+            "name": "رجالي",
+            "url": "https://theme.selia-tech.com/ar/رجالي/c766820803",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "oqyewX",
+            "id_": 1232998349,
+            "name": "نسائي",
+            "url": "https://theme.selia-tech.com/ar/نسائي/c1232998349",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "AxwvgG",
+            "id_": 1965051343,
+            "name": "الجنسين",
+            "url": "https://theme.selia-tech.com/ar/الجنسين/c1965051343",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          }
+        ],
+        "items": null
+      },
+      {
+        "id": "jKxnba",
+        "id_": 1392744373,
+        "name": "الإلكترونيات",
+        "url": "https://theme.selia-tech.com/ar/الإلكترونيات/c1392744373",
+        "icon": "sicon-store",
+        "image": null,
+        "sub_categories": [
+          {
+            "id": "BXBAwr",
+            "id_": 753448630,
+            "name": "الجوالات",
+            "url": "https://theme.selia-tech.com/ar/الجوالات/c753448630",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "wqnwBX",
+            "id_": 1217590448,
+            "name": "التابلت",
+            "url": "https://theme.selia-tech.com/ar/التابلت/c1217590448",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "yzeowz",
+            "id_": 444535729,
+            "name": "الساعات",
+            "url": "https://theme.selia-tech.com/ar/الساعات/c444535729",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "vZerjy",
+            "id_": 1176588723,
+            "name": "السماعات",
+            "url": "https://theme.selia-tech.com/ar/السماعات/c1176588723",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "dGlzyz",
+            "id_": 1950626482,
+            "name": "الكمبيوتر",
+            "url": "https://theme.selia-tech.com/ar/الكمبيوتر/c1950626482",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          },
+          {
+            "id": "gGEVKK",
+            "id_": 1534852280,
+            "name": "لابتوب",
+            "url": "https://theme.selia-tech.com/ar/لابتوب/c1534852280",
+            "icon": "sicon-store",
+            "image": null,
+            "sub_categories": [],
+            "items": null
+          }
+        ],
+        "items": null
+      },
+      {
+        "id": "offers",
+        "name": "تخفيضات",
+        "url": "https://theme.selia-tech.com/ar/offers"
+      },
+      {
+        "id": "blog",
+        "name": "المدونة",
+        "url": "https://theme.selia-tech.com/ar/blog"
+      }
+    ]
+  },
+  "recorded_at": "2026-12-04T17:45:46.869Z"
+}

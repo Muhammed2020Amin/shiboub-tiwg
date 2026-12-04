@@ -81,6 +81,20 @@ export function findFixture(req, { allowLegacy = false, strictCatalog = false } 
   for (const fx of index.values()) {
     const r = fx.request;
     if (r.method !== req.method || r.path !== req.path) continue;
+    // A different keyword/tag/page is a different resource, not an approximate catalogue hit.
+    // In particular never turn an unknown custom URL into another merchant redirect, or
+    // a tag listing into the complete latest-products list.
+    const resourceQuery = req.path === '/custom-urls' || (req.path === '/products'
+      && [req.query, r.query].some(query => new URLSearchParams(query || '').get('source') === 'tags'));
+    if (resourceQuery) {
+      const semantic = query => { const q = new URLSearchParams(query || ''); q.delete('lang'); return normalizeQuery(q); };
+      if (r.lang !== req.lang || semantic(r.query) !== semantic(req.query)) continue;
+      if (!r.scope) {
+        let parts; try { parts = JSON.parse(want); } catch { continue; }
+        if (!Array.isArray(parts) || parts.length !== 7 || !parts.slice(1, 6).every(v => v === '') || parts[6] !== 'engine') continue;
+      }
+    }
+
     // معاملات «نوع» الرد يجب أن تتطابق: component/list?hooks=… (أقسام صفحة) ليست قائمة الرئيسية،
     // و?show_in=pages ليست ?hooks=… — وإلا ظهرت عناصر الرئيسية داخل صفحة المنتج في وضع mock.
     if (kindOf(r.query) !== kind) continue;

@@ -118,6 +118,14 @@
       "googleTags"
     ]
   },
+  "/categories": {
+    "shape": "array",
+    "keys": [
+      "id",
+      "name",
+      "url"
+    ]
+  },
   "/categories/:id": {
     "shape": "object",
     "keys": [
@@ -188,8 +196,25 @@
     "keys": []
   },
   "/loyalty": {
-    "shape": null,
-    "keys": []
+    "shape": "object",
+    "keys": [
+      "customer",
+      "description",
+      "id",
+      "image",
+      "loyalty_program_id",
+      "name",
+      "points",
+      "points_validity_by",
+      "points_validity_value",
+      "prize_promotion_description",
+      "prize_promotion_logo",
+      "prize_promotion_title",
+      "prizes",
+      "promotion_description",
+      "promotion_title",
+      "status"
+    ]
   },
   "/menus/footer": {
     "shape": "array",

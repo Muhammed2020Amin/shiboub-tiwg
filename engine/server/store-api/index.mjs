@@ -18,6 +18,7 @@
 import { API_PREFIX, PORT, loadStudioConfig } from '../config.mjs';
 import { findFixture, findSideFixture, normalizeQuery, saveFixture } from './fixtures.mjs';
 import { findCategoryListFixture } from './catalog-fixtures.mjs';
+import { findProductRouteFixture } from './product-routing-fixtures.mjs';
 import { applyOverlays, originFor } from './overlays.mjs';
 import { fetchUpstream, UpstreamUnavailable, responseShape, ENGINE_HEADERS } from './upstream.mjs';
 import { storefronts, hasStorefrontLinks } from './storefront-links.mjs';
@@ -262,7 +263,8 @@ export async function handleStoreApi(req, res, url) {
         // (شكل حقيقي مسجّل لمعرّف آخر) أو شكل فارغ صالح — راجع findSideFixture.
         const strictCatalog = req.headers['x-studio-catalog'] === '1';
         const hit = findFixture(fxReq, { allowLegacy: true, strictCatalog })
-          || findCategoryListFixture(fxReq, { strictCatalog }) || findSideFixture(fxReq);
+          || findCategoryListFixture(fxReq, { strictCatalog })
+          || findProductRouteFixture(fxReq, { strictCatalog }) || findSideFixture(fxReq);
         if (hit) {
           ({ status, body } = hit.fixture);
           source = hit.kind === 'derived' ? 'mock~derived'

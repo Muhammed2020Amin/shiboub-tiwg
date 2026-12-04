@@ -882,6 +882,12 @@ route('GET', /^\/orders\/(\d+)$/, async ({ m, ident, req }) => {
   return ok(req.headers['s-theme-type'] ? o : twigOrder(o));
 });
 // Private order reads never fall through to captured customer fixtures, even for a nonnumeric id.
+route('GET', /^\/orders\/([^/]+)\/shipments$/, async ({ m, ident }) => {
+  const shipments = ownedOrder(ident, m[1]).shipments ?? [];
+  if (!Array.isArray(shipments)) fail(500, 'Invalid local order shipments');
+  // Only explicit local fulfilment snapshots. Never borrow another customer's recorded shipment.
+  return ok(structuredClone(shipments));
+});
 route('GET', /^\/orders\/([^/]+)\/ratings$/, async ({ m, ident }) => {
   const ratings = ownedOrder(ident, m[1]).ratings ?? [];
   if (!Array.isArray(ratings)) fail(500, 'Invalid local order ratings');
