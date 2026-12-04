@@ -1,4 +1,5 @@
 import { lazy } from 'react';
+import { registerInitialLoadMatches } from './lib/initial-load-matches';
 import { RouteLoadError } from './components/common/RouteLoadError';
 import { isTransientNetworkError } from './lib/network-error';
 import { createStaleRefreshGuard } from '../engine/client/stale-refresh.js';
@@ -160,6 +161,12 @@ export function getRouter() {
   const router = createRouter(routeTree);
   const EngineError = router.options.defaultErrorComponent!;
   router.update({ defaultErrorComponent: (props) => <RouteLoadError {...props} fallback={EngineError} /> });
+
+  // Each SSR request has its own QueryClient. Hand its loaded matches to the
+  // request middleware without global flags or serializing router/auth state.
+  if (import.meta.env.SSR) {
+    registerInitialLoadMatches(router.options.context.queryClient, () => router.state.matches);
+  }
 
   // Only the local Studio installs the hydration/navigation readiness adapter.
   // Production and regular Salla development keep the official lifecycle.
