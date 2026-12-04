@@ -1,4 +1,5 @@
 {
+  "network.stale_preview": "تعذّر تحديث المعاينة. المعروض هو آخر محتوى متاح وقد لا يعكس أحدث التعديلات.",
   "network.unavailable_title": "تعذر الاتصال مؤقتًا",
   "network.unavailable_description": "تعذر تحميل بيانات الصفحة. تحقق من الاتصال ثم أعد المحاولة.",
   "network.retrying": "جارٍ إعادة المحاولة…",

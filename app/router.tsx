@@ -1,6 +1,8 @@
 import { lazy } from 'react';
 import { RouteLoadError } from './components/common/RouteLoadError';
-import { createRouter } from '@salla.sa/twilight-theme-engine/tanstack';
+import { isTransientNetworkError } from './lib/network-error';
+import { createStaleRefreshGuard } from '../engine/client/stale-refresh.js';
+import { createRouter, getTwilightContext } from '@salla.sa/twilight-theme-engine/tanstack';
 import { registry } from '@salla.sa/twilight-theme-engine';
 import {
   registerHomeComponents,
@@ -163,6 +165,14 @@ export function getRouter() {
   // Production and regular Salla development keep the official lifecycle.
   if (import.meta.env.DEV && typeof window !== 'undefined' && document.getElementById('studio-runtime-config')) {
     installStudioRouterLifecycle(router);
+    window.__STUDIO_STALE_REFRESH__ = createStaleRefreshGuard({
+      router, queryClient: router.options.context.queryClient,
+      getIdentity: () => {
+        const context = getTwilightContext();
+        return JSON.stringify([router.state.location.href, context.locale, context.scope, context.storeId, context.settings?.store?.id, context.versionId, context.draftId, context.authToken]);
+      },
+      isTransient: isTransientNetworkError,
+    });
   }
 
   // Cache for client-side

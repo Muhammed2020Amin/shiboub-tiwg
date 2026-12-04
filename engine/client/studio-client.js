@@ -7,7 +7,7 @@
 //     (queryClient.invalidateQueries + router.invalidate) بلا إعادة تحميل.
 //  4) جسر المحرر (postMessage): إبلاغ المسار الحالي، التمرير لعنصر في الرئيسية، التحديث عند الطلب.
 import { installStudioTransport } from '/__studio/client/transport.js';
-import { waitForRefreshWindow, removableQuery, assertRenderedRoute } from '/__studio/client/refresh-safety.js';
+import { waitForRefreshWindow, removableQuery, assertRenderedRoute, isShapedQuery } from '/__studio/client/refresh-safety.js';
 import { installStudioNavigation } from '/__studio/client/navigation.js';
 
 installStudioNavigation({ getIdentity: () => {
@@ -116,17 +116,22 @@ async function refresh(reason) {
         try {
           const router = await readyRouter();
           const qc = router.options.context?.queryClient;
-          if (window.navigator?.onLine === false) throw new Error('Preview is offline');
           await waitForRefreshWindow(router, qc);
-          // Only settled, unobserved shaped data is replaced. Invalidation of
-          // watched data must also leave an existing request alone.
-          qc?.removeQueries?.({ predicate: removableQuery });
-          await qc?.invalidateQueries?.({ predicate: (q) => !removableQuery(q) }, { cancelRefetch: false });
-          // A navigation may have begun while watched queries refetched.
-          await waitForRefreshWindow(router, qc);
-          await router.invalidate({ sync: true });
-          await waitForRefreshWindow(router, qc);
-          assertRenderedRoute(router);
+          const update = async (retaining = false) => {
+            if (window.navigator?.onLine === false) throw new TypeError('Failed to fetch');
+            // A successful view keeps its shaped query data. Loaders supply the
+            // real queryFn to the guarded fresh read; initial-error recovery
+            // retains the previous safe removal path instead.
+            if (!retaining) qc?.removeQueries?.({ predicate: removableQuery });
+            await qc?.invalidateQueries?.({ predicate: q => retaining ? !isShapedQuery(q) : !removableQuery(q) }, { cancelRefetch: false });
+            await waitForRefreshWindow(router, qc);
+            await router.invalidate({ sync: true });
+            await waitForRefreshWindow(router, qc);
+            assertRenderedRoute(router);
+          };
+          const guard = window.__STUDIO_STALE_REFRESH__;
+          if (guard) await guard.run(update, () => JSON.stringify([runtime.storeId, runtime.mode, myDraft()]));
+          else await update();
           post({ kind: 'refreshed', reason, ms: Math.round(performance.now() - started), path: currentPath() });
         } catch (err) {
           console.warn('[studio] تعذّر التحديث؛ يمكن إعادة المحاولة من المحرر:', err);
@@ -184,6 +189,7 @@ function recoverUpdates(reason) {
   scheduleRefresh(reason);
 }
 window.addEventListener('online', () => recoverUpdates('online'));
+window.addEventListener('studio:retry-refresh', () => void refresh('retry-stale'));
 window.addEventListener('pagehide', () => { eventStream?.close(); eventStream = null; });
 window.addEventListener('pageshow', (e) => { if (e.persisted) recoverUpdates('pageshow'); });
 document.addEventListener('visibilitychange', () => {

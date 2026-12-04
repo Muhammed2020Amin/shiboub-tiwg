@@ -11,6 +11,7 @@ import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import themeTranslations from 'virtual:twilight/theme-translations';
 import devSchema from 'virtual:twilight/schema';
 import { ThemeLayout } from '../components/layout/ThemeLayout';
+import { StaleRefreshNotice } from '../components/common/StaleRefreshNotice';
 import { RecoveredScripts } from '../components/common/RecoveredScripts';
 import { RootLoadError, RootRecoveryDocument, RootRecoveryPending } from '../components/common/RootRecovery';
 import { isTransientNetworkError } from '../lib/network-error';
@@ -86,6 +87,7 @@ function LoadedRootDocument({ children, recovered }: { children: ReactNode; reco
           layout={ThemeLayout}
           toastMobilePosition="top-center"
         >
+          <StaleRefreshNotice />
           {children}
         </TwilightProvider>
         {recovered && <RecoveredScripts />}
