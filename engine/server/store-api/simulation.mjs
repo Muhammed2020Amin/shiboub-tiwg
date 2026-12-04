@@ -18,6 +18,7 @@ import crypto from 'node:crypto';
 import { API_PREFIX, INTERNAL_API_BASE, PORT } from '../config.mjs';
 import { commerceProfile, calculateCartPricing, normalizeCommerceOverrides, roundMoney, productCurrency, currencyCode } from './simulation-commerce.mjs';
 import { allFixtures } from './fixtures.mjs';
+import { localOrderPage } from './order-list.mjs';
 import { fixtureBelongsToStore } from '../store-resources.mjs';
 import { simulationDb, simulationEntry, simulationStoreId, withSimulationStore, persistSimulation, emptySimulation, simulationFileForStore, legacySimulationOwner } from './simulation-state.mjs';
 export { initializeSimulation } from './simulation-state.mjs';
@@ -383,6 +384,14 @@ function accountPaging(url, defaultSize) {
   };
   return { page: read('page', 1), perPage: read('per_page', defaultSize, 100) };
 }
+export function localLoyalty(account) {
+  const loyalty = account.loyalty ?? { balance: 0, transactions: [] };
+  if (!loyalty || typeof loyalty !== 'object' || Array.isArray(loyalty) || !Number.isFinite(loyalty.balance)
+    || loyalty.balance < 0 || !Array.isArray(loyalty.transactions)
+    || (loyalty.completed != null && (!Array.isArray(loyalty.completed) || !loyalty.completed.every(key => typeof key === 'string'))))
+    fail(500, 'Invalid local loyalty state');
+  return { balance: loyalty.balance, transactions: loyalty.transactions, completed: loyalty.completed ?? [] };
+}
 function accountNotifications(account) { return account.notifications || []; }
 function notificationView(notification, lang) {
   const minutes = Math.max(0, Math.floor((Date.now() / 1000 - notification.created_at) / 60));
@@ -568,9 +577,9 @@ const twigOrder = (o) => ({
   rating: [],
   simulation: true,
 });
-const listItem = (o) => {
-  const { customer, receiver, urls, tags, payment, source, shipping, shipments, ratings, instructions, email_sent, ...rest } = o;
-  return rest;
+const listItem = (o, withItems = false) => {
+  const { customer, receiver, urls, tags, payment, source, shipping, shipments, ratings, instructions, email_sent, items, ...rest } = o;
+  return withItems ? { ...rest, items: items ?? [] } : rest;
 };
 
 // ───────────────────────── قراءة الجسم ─────────────────────────
@@ -700,9 +709,19 @@ route('POST', /^\/cart\/(\d+)\/assign$/, async ({ m, ident, lang }) => {
 });
 route('GET', /^\/offers\/cart\/[^/]+$/, async () => ok([]));
 // نقاط الولاء (PointBalanceResponse: balance في المستوى الأعلى) — العميل فقط، كسلة.
-route('GET', /^\/balance\/points$/, async ({ ident }) => {
+route('GET', /^\/balance\/points$/, async ({ ident, url }) => {
   if (!ident.account) fail(400, 'token_not_provided');
-  return { status: 200, body: { status: 200, success: true, data: [], balance: 0, cursor: { current: 1, previous: null, next: null, count: 0 } } };
+  const loyalty = localLoyalty(currentAccount(ident)), paging = new URL(url);
+  if (paging.searchParams.has('cursor')) {
+    const cursor = paging.searchParams.get('cursor');
+    if (paging.searchParams.has('page') && paging.searchParams.get('page') !== cursor) fail(422, 'Conflicting points page and cursor');
+    paging.searchParams.set('page', cursor);
+  }
+  const { page, perPage } = accountPaging(paging, 20);
+  return ok(structuredClone(loyalty.transactions.slice((page - 1) * perPage, page * perPage)), {
+    balance: loyalty.balance, cursor: { current: page, previous: page > 1 ? String(page - 1) : null,
+      next: page * perPage < loyalty.transactions.length ? String(page + 1) : null, count: loyalty.transactions.length },
+  });
 });
 // كوبونات الطلب القادم في صفحة الشكر (salla-next-order-coupon) — لا كوبونات في المحاكاة.
 route('GET', /^\/coupons$/, async () => ok([]));
@@ -850,10 +869,10 @@ route(
 );
 
 // الطلبات
-route('GET', /^\/orders$/, async ({ ident }) => {
-  if (!ident.account) fail(401, 'Unauthenticated');
-  const list = (ident.account.orders || []).map((id) => simulationDb().orders[id]).filter(Boolean).map(listItem);
-  return ok(list, { cursor: { current: null, previous: null, next: null, count: list.length } });
+route('GET', /^\/orders$/, async ({ ident, url }) => {
+  const account = currentAccount(ident);
+  const page = localOrderPage({ account, orders: simulationDb().orders, secret: simulationDb().secret, storeId: simulationStoreId(), url });
+  return ok(structuredClone(page.orders.map(order => listItem(order, page.withItems))), { cursor: page.cursor });
 });
 route('GET', /^\/orders\/(\d+)$/, async ({ m, ident, req }) => {
   // كسلة: الزائر بلا توكن ← 400 token_not_provided أيًّا كان الطلب؛ طلب غير موجود أو لغيره ← 404.
@@ -971,7 +990,7 @@ function resetSimulationHere(keepAccounts) {
   const commerce_overrides = simulationDb().commerce_overrides;
   const secret = keepAccounts ? simulationDb().secret : emptySimulation().secret;
   const accounts = keepAccounts ? simulationDb().accounts : {};
-  if (keepAccounts) for (const a of Object.values(accounts)) Object.assign(a, { wishlist: [], orders: [], cartId: null, notifications: [], wallet: { balance: 0, transactions: [] } });
+  if (keepAccounts) for (const a of Object.values(accounts)) Object.assign(a, { wishlist: [], orders: [], cartId: null, notifications: [], wallet: { balance: 0, transactions: [] }, loyalty: { balance: 0, transactions: [] } });
   simulationEntry().db = { ...emptySimulation(), secret, accounts, commerce_overrides, seq: keepAccounts ? simulationDb().seq : 900000001 };
   changed('reset');
   return simSummary();
