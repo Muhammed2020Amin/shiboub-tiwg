@@ -29,6 +29,9 @@ export const OTP_CODE = process.env.STUDIO_OTP_CODE || '1111';
 export const COUPONS = { STUDIO10: { type: 'percentage', value: 10 }, FREESHIP: { type: 'free_shipping', value: 0 } };
 const TOKEN_TTL_S = 30 * 24 * 3600;
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
+// Guest access after local checkout is short-lived and bound to its HttpOnly session.
+const THANK_YOU_TTL_MS = 10 * 60 * 1000;
+const MAX_THANK_YOU_ORDERS = 20;
 const MAX_SESSIONS = 2000;
 const MAX_LINES = 100;
 const SID_RE = /^[a-f0-9]{40}$/;
@@ -340,8 +343,8 @@ function userPayload(a) {
     birthday: a.birthday || null,
     language: a.language || 'ar',
     currency: commerceProfile().currency,
-    is_notifiable: true,
-    is_hidden_name: false,
+    is_notifiable: typeof a.is_notifiable === 'boolean' ? a.is_notifiable : true,
+    is_hidden_name: typeof a.is_hidden_name === 'boolean' ? a.is_hidden_name : false,
     pending_orders: (a.orders || []).filter((id) => simulationDb().orders[id]?.status?.slug === 'under_review').length,
     created_at: Math.floor((a.created || Date.now()) / 1000),
     preferences: {},
@@ -354,7 +357,7 @@ export function configUser(a, base = {}, storeId) {
 }
 function configUserHere(a, base) {
   const u = userPayload(a);
-  return { ...base, id: u.id, type: 'user', email: u.email, mobile: u.mobile, first_name: u.first_name, last_name: u.last_name, avatar: u.avatar, language_code: base.language_code || u.language, currency_code: u.currency, country_code: u.country_code, is_notifiable: true, is_hidden_name: false, can_comment: true };
+  return { ...base, id: u.id, type: 'user', email: u.email, mobile: u.mobile, first_name: u.first_name, last_name: u.last_name, avatar: u.avatar, language_code: base.language_code || u.language, currency_code: u.currency, country_code: u.country_code, is_notifiable: u.is_notifiable, is_hidden_name: u.is_hidden_name, can_comment: true };
 }
 function phoneFrom(body) {
   const number = clean(body.phone ?? body.mobile, 20).replace(/\D/g, '').replace(/^0+/, '');
@@ -440,7 +443,28 @@ async function placeOrderHere(ident, { address = {}, payment = 'cod', lang = 'ar
   a.orders = [id, ...(a.orders || [])].slice(0, 200);
   cart.items = [];
   cart.coupon = null;
+  if (ident.session) {
+    // Keep grants outside the order payload/snapshot; never expose them through a list or detail.
+    const grants = Object.entries(ident.session.thankYouOrders || {})
+      .filter(([, grant]) => grant.expires > now)
+      .sort(([, a], [, b]) => b.expires - a.expires)
+      .slice(0, MAX_THANK_YOU_ORDERS - 1);
+    ident.session.thankYouOrders = Object.fromEntries([
+      ...grants, [id, { accountId: a.id, expires: now + THANK_YOU_TTL_MS }],
+    ]);
+  }
   changed('order', { id });
+  return order;
+}
+// Owners can always read their order; a signed-out checkout session gets only a brief grant.
+// A different signed-in account must not inherit that session's previous customer's access.
+function thankYouOrder(ident, id, unavailableStatus = 404) {
+  const order = simulationDb().orders[id];
+  const own = order && ident.account && String(order.customer.id) === String(ident.account.id);
+  const grant = ident.session?.thankYouOrders?.[id];
+  const guest = order && !ident.account && grant && grant.expires > Date.now()
+    && String(grant.accountId) === String(order.customer.id);
+  if (!own && !guest) fail(unavailableStatus, 'الطلب غير متاح');
   return order;
 }
 // شكل Twig للطلب (ما تعيده سلة لـ orders/{id} دون s-theme-type): مبالغ رقمية + عناصر بصيغة المكوّنات.
@@ -666,7 +690,17 @@ route('POST', /^\/auth\/refresh$/, async ({ ident, req }) => {
   return { ...ok({ token }), cookies: tokenCookie(req, token) };
 });
 route('POST', /^\/auth\/logout$/, async ({ req }) => ({ ...ok({ message: 'logged out' }), cookies: tokenCookie(req, null) }));
-route('POST', /^\/profile\/(?:update|settings|contacts\/update)$/, async ({ ident, body }) => {
+route('POST', /^\/profile\/settings$/, async ({ ident, body }) => {
+  if (!ident.account) fail(401, 'Unauthenticated');
+  // Only known boolean preferences are modelled; never dynamically assign arbitrary account fields.
+  const names = ['is_notifiable', 'is_hidden_name'];
+  if (!names.includes(body?.name) || typeof body?.value !== 'boolean')
+    fail(422, 'إعداد غير مدعوم أو قيمة غير منطقية', { fields: { settings: ['name/value غير صالحين'] } });
+  ident.account[body.name] = body.value;
+  changed('account', { id: ident.account.id });
+  return ok(userPayload(ident.account));
+});
+route('POST', /^\/profile\/(?:update|contacts\/update)$/, async ({ ident, body }) => {
   if (!ident.account) fail(401, 'Unauthenticated');
   const a = ident.account;
   for (const k of ['first_name', 'last_name', 'gender', 'birthday']) if (body[k] != null) a[k] = clean(body[k], 60);
@@ -732,9 +766,13 @@ route('GET', /^\/orders\/(\d+)$/, async ({ m, ident, req }) => {
   // وبدونه (findForComponents في المحرّك) يُعاد شكل Twig الذي تقرؤه مكوّنات Twilight.
   return ok(req.headers['s-theme-type'] ? o : twigOrder(o));
 });
+route('GET', /^\/orders\/(\d+)\/thank-you$/, async ({ m, ident, req }) => {
+  const order = thankYouOrder(ident, m[1]);
+  return ok(req.headers['s-theme-type'] ? order : twigOrder(order));
+});
 route('GET', /^\/checkout\/thank-you\/(\d+)$/, async ({ m, lang, ident }) => {
-  const o = simulationDb().orders[m[1]];
-  if (!o) fail(410, 'Gone');
+  // The legacy messages endpoint must not disclose another customer's order either.
+  const o = thankYouOrder(ident, m[1], 410);
   const en = lang !== 'ar';
   return ok({
     thank_you_title: en ? 'Thank you! Your simulated order was placed 🎉' : 'شكرًا لك! تم تسجيل طلب المحاكاة 🎉',
