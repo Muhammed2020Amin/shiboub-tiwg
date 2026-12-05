@@ -6,6 +6,7 @@
 //  3) SSE (‎/api-editor/events‎): عند تغيّر المحفوظ/المسودة نحدّث الصفحة في مكانها
 //     (queryClient.invalidateQueries + router.invalidate) بلا إعادة تحميل.
 //  4) جسر المحرر (postMessage): إبلاغ المسار الحالي، التمرير لعنصر في الرئيسية، التحديث عند الطلب.
+import { connectStudioEvents } from '/__studio/client/event-connection.js';
 import { installStudioTransport } from '/__studio/client/transport.js';
 import { waitForRefreshWindow, removableQuery, assertRenderedRoute, isShapedQuery } from '/__studio/client/refresh-safety.js';
 import { installStudioNavigation } from '/__studio/client/navigation.js';
@@ -147,9 +148,8 @@ async function refresh(reason) {
 
 let eventStream = null;
 function connectEvents() {
-  if (typeof EventSource === 'undefined') return;
   eventStream?.close();
-  const es = eventStream = new EventSource('/api-editor/events');
+  const es = eventStream = connectStudioEvents({ getDraft: myDraft });
   // hello is sent on BOTH first connection and reconnection. Events have no
   // replay log: reconcile from the API instead of assuming no updates were missed.
   es.addEventListener('hello', (e) => {
@@ -178,12 +178,14 @@ function connectEvents() {
     } catch {}
     if (evt.scope !== 'schema' && evt.store_id !== runtime.storeId) return;
     const draft = myDraft();
-    if (evt.scope === 'draft' && evt.draftId && evt.draftId === draft) scheduleRefresh('draft');
+    if (evt.scope === 'schema') scheduleRefresh('schema');
+    else if (evt.scope === 'draft' && evt.draftId && evt.draftId === draft) scheduleRefresh('draft');
     else if (evt.scope === 'saved' && (!draft || evt.draftId === draft)) scheduleRefresh('saved');
   });
 }
 
-// No polling or document reload: resume with the same scoped draft transport.
+// No document reload: resume with the same scoped draft transport. Finite
+// metadata reads are used only while the primary SSE channel cannot connect.
 function recoverUpdates(reason) {
   if (!eventStream || eventStream.readyState === 2) connectEvents();
   scheduleRefresh(reason);

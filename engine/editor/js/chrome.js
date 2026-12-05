@@ -1,3 +1,4 @@
+import { connectStudioEvents } from '/__studio/client/event-connection.js';
 import { localeInPath, withLocale, routeLocale, pickStoreLocale } from '/__studio/client/locales.js';
 // إطار المحرر: الشريط العلوي (الصفحات/الأجهزة/المصدر الحي/API/التوافق/السمات/التراجع/الحفظ)، تبويبات الشريط
 // الجانبي، التخاطب مع الإطار، أحداث الخادم (SSE)، ونوافذ اتصال سلة وفحص التوافق — كما في محرر Twig،
@@ -541,10 +542,10 @@ export async function reconcileSavedSettings(meta) {
   }
   return adopted;
 }
+let editorEventConnection = null;
 export function connectEvents({ reloadSchema }) {
-  const es = new EventSource('/api-editor/events');
-  es.onopen = () => setHotState(true);
-  es.onerror = () => setHotState(false);
+  editorEventConnection?.close();
+  const es = editorEventConnection = connectStudioEvents({ onState: setHotState });
   es.addEventListener('hello', (e) => {
     let meta;
     try { meta = JSON.parse(e.data); } catch { return; }
@@ -559,8 +560,10 @@ export function connectEvents({ reloadSchema }) {
     if (evt.scope !== 'schema' && evt.store_id !== ED.storeId) return;
     if (evt.scope === 'schema') {
       await reloadSchema();
-      bumpHot(['twilight.json']);
-      toast('تغيّر twilight.json — أُعيد تحميل المخطط والمكتبة');
+      if (!evt.reconcile) {
+        bumpHot(['twilight.json']);
+        toast('تغيّر twilight.json — أُعيد تحميل المخطط والمكتبة');
+      }
     } else if (evt.scope === 'saved' && evt.draftId !== ED.draftId) {
       await reconcileSavedSettings(evt);
     }

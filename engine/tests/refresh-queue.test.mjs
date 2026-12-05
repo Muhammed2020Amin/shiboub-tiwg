@@ -22,6 +22,9 @@ function harness(invalidate, draft = null, queryClient = {}, storeId = undefined
     waitForRefreshWindow, removableQuery, assertRenderedRoute, isShapedQuery,
     readyRouter: async () => ({ options: { context: { queryClient } }, invalidate }),
     post: (m) => messages.push(m), currentPath: () => '/ar', performance,
+    // Transport behavior is exercised separately in event-connection.test.mjs;
+    // this harness isolates the actual refresh/consumer handlers.
+    connectStudioEvents: () => new EventSource(),
     console: { warn() {} }, EventSource, myDraft: () => draft,
     runtime: { mode: 'live', storeId }, patchSdkConfig() {}, window: { addEventListener(name, fn) { windowListeners[name] = fn; } }, document: doc,
     setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id; },
@@ -147,5 +150,12 @@ test('online, visibility and bfcache recovery refresh in-place and reopen only c
   h.windowEvent('pagehide'); assert.equal(h.closed, 1);
   h.windowEvent('pageshow', { persisted: false }); assert.equal(h.connections, 1);
   h.windowEvent('pageshow', { persisted: true }); assert.equal(h.connections, 2);
+  assert.equal(h.timerCount, 1);
+});
+
+
+test('schema reconciliation schedules an in-place refresh even without a store-scoped payload', () => {
+  const h = harness(async () => {}, 'draft-own', {}, '111');
+  h.emit({ scope: 'schema', reconcile: true });
   assert.equal(h.timerCount, 1);
 });

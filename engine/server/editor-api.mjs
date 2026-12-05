@@ -16,6 +16,7 @@ import { localeCode, FALLBACK_LOCALE } from '../client/locales.js';
 //   GET  gallery · icons      معرض الصور · أيقونات sicon-*
 //   GET  compat               فحص التوافق (المحرك الرسمي + تسجيل المكوّنات + الإعدادات + الحالة)
 //   GET  events               SSE: theme-change / hot / hello / ping
+//   GET  events/status        finite read-only saved/schema/draft metadata fallback
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -147,12 +148,17 @@ export function assertMutationAllowed(req) {
 }
 
 // ── SSE: byte-bounded queues + drain deadline for slow receivers ──
+const eventGeneration = crypto.randomUUID();
+let schemaVersion = 0;
 const editorEvents = createEventStream({ hello: () => savedMeta() });
 export const broadcast = editorEvents.broadcast;
 export const openEvents = editorEvents.open;
 export const editorStats = editorEvents.stats;
 export { MAX_SSE_CLIENTS } from './event-stream.mjs';
-themeEvents.on('change', (evt) => broadcast('theme-change', evt));
+themeEvents.on('change', (evt) => {
+  if (evt.scope === 'schema') schemaVersion++;
+  broadcast('theme-change', evt);
+});
 themeEvents.on('hot', (evt) => broadcast('hot', evt));
 
 // نفس include[] التي يطلبها المحرك (api/store) — التجهيزات مفهرسة بالاستعلام، والرد بدونها ناقص (بلا theme.settings/font).
@@ -244,6 +250,19 @@ export async function handleEditorApi(req, res, url) {
         throw Object.assign(new Error('تغيّر المتجر؛ أعد تحميل حالته قبل تعديلها'), { statusCode: 409 });
     };
     if (scopedRoutes.has(p)) assertStore();
+
+    if (p === '/events/status' && req.method === 'GET') {
+      // No state bodies, draft IDs, customer information or replay log. The
+      // selected store is explicit so old tabs can detect a store switch safely.
+      const draftId = url.searchParams.get('draft');
+      if (draftId && !/^[a-zA-Z0-9_-]{16,80}$/.test(draftId))
+        return sendJson(res, 400, { error: 'Invalid draft session' });
+      return sendJson(res, 200, {
+        ...savedMeta(storeId), mode: loadStudioConfig().mode,
+        generation: eventGeneration, schemaVersion,
+        draft: draftId ? draftInfo(draftId, storeId) : null,
+      });
+    }
 
     if (p === '/state' && req.method === 'GET') {
       const draftId = url.searchParams.get('draft');

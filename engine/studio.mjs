@@ -158,6 +158,7 @@ const server = http.createServer(async (req, res) => {
         ['/__studio/client.js', 'studio-client.js'],
         ['/__studio/setup.js', 'setup.js'],
         ['/__studio/client/transport.js', 'transport.js'],
+        ['/__studio/client/event-connection.js', 'event-connection.js'],
         ['/__studio/client/refresh-safety.js', 'refresh-safety.js'],
         ['/__studio/client/navigation.js', 'navigation.js'],
         ['/__studio/client/storefront-url.js', 'storefront-url.js'],
@@ -283,8 +284,8 @@ server.listen(PORT, HOST, async () => {
     await ensureVite();
     if (productionHost) console.log('[studio] جاهز → /editor · /api-studio/status (production)');
     if (studio.mode !== 'mock') {
-      // نافذة الدخول الرسمية (accounts.salla.com) لا تثق إلا بصفحات localhost ونطاقات سلة — كـ salla theme dev
-      console.log(`[studio] الوضع الحي حقيقي بالكامل (لا محاكاة). للدخول الحقيقي افتح: http://localhost:${PORT}/editor`);
+      // Provider-owned domain validation also applies to public preview hosts.
+      console.log('[studio] الوضع الحي حقيقي بالكامل (لا محاكاة). الدخول يتطلب نطاقًا تقبله نافذة سلة الرسمية؛ جاهزية SDK وحدها لا تثبت نجاح الدخول.');
     }
   } catch (err) {
     console.error('[studio] فشل تشغيل Vite:', err);

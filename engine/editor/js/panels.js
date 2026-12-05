@@ -34,10 +34,18 @@ export function bumpHot(files = []) {
   $('#status-message').textContent = `تحديث فوري: ${files[0] || 'ملفات الثيم'}${files.length > 1 ? ` (+${files.length - 1})` : ''}`;
   if (localStorage.getItem('ed-hot-toast') === '1') toast(`⚡ ${files.slice(0, 3).join('، ') || 'تحديث فوري'}`);
 }
-export function setHotState(on) {
-  $('#hot-indicator').classList.toggle('is-off', !on);
-  $('#hot-status').textContent = on ? 'يعمل' : 'منقطع — إعادة اتصال…';
-  $('#status-hot').textContent = on ? 'رصد: يعمل' : 'رصد: منقطع';
+export function setHotState(state) {
+  const labels = {
+    connecting: ['جارٍ الاتصال…', 'رصد: جارٍ الاتصال'],
+    live: ['متصل — بث حي', 'رصد: بث حي'],
+    polling: ['قراءة دورية للإعدادات — SSE غير متاح', 'رصد: قراءة دورية'],
+    disconnected: ['منقطع — إعادة محاولة…', 'رصد: منقطع'],
+  };
+  const [detail, short] = labels[state] || labels.disconnected;
+  $('#hot-indicator').classList.toggle('is-off', state !== 'live');
+  $('#hot-indicator').dataset.connection = state;
+  $('#hot-status').textContent = detail;
+  $('#status-hot').textContent = short;
 }
 
 // ───────────────────────── الإحصاءات + المحاكاة ─────────────────────────
@@ -66,15 +74,14 @@ async function renderSim() {
   const line = (k, v) => `<div class="stat-line"><span>${k}</span><b>${esc(v)}</b></div>`;
   // الوضع الحي = حقيقي بالكامل كالمحرك الرسمي: لا محاكاة تُعرض ولا تُصفَّر
   if (ED.status?.mode && ED.status.mode !== 'mock') {
-    const host = location.hostname;
-    const loginOk = host === 'localhost' || /(^|\.)(salla|store)\.test$|(^|\.)salla\.(sa|dev|com|network|design|group)$/.test(host);
     box.innerHTML = `<h3><i class="sicon-user" aria-hidden="true"></i> الزائر — اتصال حقيقي بسلة</h3>
       ${line('الدخول والتسجيل', 'accounts.salla.com (حقيقي)')}
       ${line('السلة والمفضلة والعملة', 'api.salla.dev (حقيقي)')}
       ${line('الدفع والطلبات', 'صفحات سلة نفسها')}
-      ${line('نافذة الدخول على هذا المضيف', loginOk ? 'تعمل ✓' : 'لا تعمل — افتح localhost')}
+      ${line('نافذة الدخول على هذا المضيف', 'تتطلب قبول النطاق لدى سلة — لم يُتحقق من الدخول')}
       <p class="epanel__hint">لا محاكاة في الوضع الحي: كل ما يفعله الزائر يُنفَّذ في متجر سلة نفسه كما في المحرك الرسمي.
-      ${loginOk ? '' : `سلة لا تفتح نموذج الدخول إلا لصفحات <code dir="ltr">localhost</code> ونطاقاتها — افتح <code dir="ltr">http://localhost:5180/editor</code> لتجربة الدخول الحقيقي.`}
+      تتحقق نافذة سلة الرسمية من نطاق الصفحة الأم قبل إظهار النموذج؛ قد يبقى نطاق المعاينة عند التحميل إن لم يُقبل.
+      استخدم نطاق متجر تقبله سلة، أو localhost في بيئة التطوير المحلية. جاهزية SDK ليست إثباتًا لنجاح الدخول؛ لا نزوّر النطاق ولا نتجاوز التحقق.
       المحاكاة المحلية (OTP ثابت، كوبونات تجريبية) متاحة في الوضع المحلي فقط.</p>`;
     return;
   }

@@ -55,7 +55,7 @@
       </button>
       <div class="pages-dropdown__menu" id="pages-dd-menu" role="menu" aria-label="صفحات المعاينة"></div>
     </div>
-    <span class="hot-indicator" id="hot-indicator" title="رصد تلقائي لتعديل ملفات الثيم (Vite HMR) — بدون إعادة تشغيل">
+    <span class="hot-indicator is-off" id="hot-indicator" data-connection="connecting" title="رصد تلقائي لتعديل ملفات الثيم (Vite HMR) — بدون إعادة تشغيل">
       <span class="hot-indicator__dot"></span>
       <span class="hot-indicator__label">رصد حي</span>
     </span>
@@ -127,7 +127,7 @@
         <span class="status-chip" title="الصفحة المعروضة"><i class="sicon-window-layout" aria-hidden="true"></i><span id="status-page">home</span></span>
         <span class="status-chip" title="لغة المعاينة"><i class="sicon-world" aria-hidden="true"></i><span id="status-lang">ar</span></span>
         <span class="status-chip" title="إصدار Twilight"><i class="sicon-puzzle" aria-hidden="true"></i><span id="status-twilight">twilight…</span></span>
-        <span class="status-chip"><i class="sicon-flash" aria-hidden="true"></i><span id="status-hot" title="ملفات app/ و locales/ تُرصد تلقائياً — عدّل أي مكوّن وسيتحدّث">رصد: يعمل</span></span>
+        <span class="status-chip"><i class="sicon-flash" aria-hidden="true"></i><span id="status-hot" title="ملفات app/ و locales/ تُرصد تلقائياً — عدّل أي مكوّن وسيتحدّث">رصد: جارٍ الاتصال</span></span>
         <span class="status-chip"><i class="sicon-floppy-disk" aria-hidden="true"></i><span id="status-saved">محفوظ</span></span>
       </span>
     </div>
@@ -421,7 +421,7 @@ console.log('كود مخصص');"></textarea>
             <h3><i class="sicon-flash" aria-hidden="true"></i> الرصد التلقائي (Vite HMR)</h3>
             <p class="hot-box__desc">عدّل أي مكوّن في <b>app/</b> أو ترجمة في <b>locales/</b> أو <b>twilight.json</b> مباشرة — تتحدّث المعاينة فوراً دون إعادة تشغيل الخادم ودون فقد حالة الصفحة.</p>
             <div class="hot-box__row" id="hot-stats-row">
-              <span>الحالة <b id="hot-status">يعمل</b></span>
+              <span>الحالة <b id="hot-status">جارٍ الاتصال…</b></span>
               <span>تحديثات مباشرة <b id="hot-count">0</b></span>
               <span>آخر تحديث <b id="hot-last">—</b></span>
             </div>
