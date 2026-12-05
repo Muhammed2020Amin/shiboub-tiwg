@@ -41,6 +41,16 @@ export function installStudioRouterLifecycle(router, target = window) {
     },
   };
   target.__STUDIO_ROUTER_LIFECYCLE__ = lifecycle;
+  // A cold 404/error renders a router boundary instead of a decorated page.
+  // Its committed effect must acknowledge hydration too; otherwise all links
+  // and editor invalidations wait for a page that cannot mount until navigation.
+  // Preserve the official boundary UI, props, and SSR behavior (effects are
+  // client-only). This adapter is installed only by the Studio runtime.
+  const boundaries = {};
+  for (const key of ['defaultNotFoundComponent', 'defaultErrorComponent']) {
+    if (router.options?.[key]) boundaries[key] = withStudioPageHydration(router.options[key]);
+  }
+  if (Object.keys(boundaries).length) router.update(boundaries);
   const settle = () => {
     if (!rendered || !hydrated || lifecycle.status !== 'hydrating') return;
     lifecycle.status = 'ready';
